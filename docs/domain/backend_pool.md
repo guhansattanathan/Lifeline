@@ -27,7 +27,7 @@ Start with `NewBackendPool()` and supply the name and protocol. The management l
 | CreatedAt | time.Time | Generated | Creation time | First saved |
 | UpdatedAt | time.Time | Generated | Current time | Last saved |
 
-The listener limits incoming connections. The pool limits outgoing connections. An empty pool can be configured but has no destination for traffic. Individual server fields are pending the backend server design.
+The listener limits incoming connections. The pool limits outgoing connections. An empty pool can be configured but has no destination for traffic. Each [backend server](backend_server.md) references its parent pool by ID.
 
 ## Protocol and TLS
 
