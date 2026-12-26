@@ -1,6 +1,6 @@
 # Listener
 
-A listener accepts client traffic on a local address and port. One Lifeline instance can run several listeners, each with its own settings. Multiple listeners can share a default backend pool.
+A listener accepts client traffic on a local address and port. One Lifeline instance can run several listeners, each with its own settings. Multiple listeners can share a default [backend pool](backend_pool.md).
 
 **Example.** A public website listens on port 443 with `BindAddress` set to `*`, `Protocol` set to `http`, and `TLSMode` set to `termination`. Both IPv4 and IPv6 clients can connect. Lifeline uses the selected TLS policy to decrypt requests, then sends them to the default web pool unless a routing rule selects another pool.
 
