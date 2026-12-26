@@ -32,6 +32,7 @@ type Listener struct {
 	TLSMode           TLSMode
 	TLSPolicyID       *string
 	DefaultPoolID     string
+	RoutingPolicyID   *string // Optional for HTTP listeners only.
 	RateLimitPolicyID *string
 	MaxConnections    uint32 // Zero means unlimited.
 	IdleTimeout       time.Duration
