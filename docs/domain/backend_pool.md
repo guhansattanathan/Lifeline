@@ -16,7 +16,7 @@ Start with `NewBackendPool()` and supply the name and protocol. The management l
 | Servers | []BackendServer | No | Empty slice | Members can be added or removed |
 | Protocol | Protocol | Yes | — | tcp or http, matching every referring listener |
 | Algorithm | Algorithm | No | round_robin | Selects an eligible server |
-| HealthCheckPolicyID | `*string` | No | nil | References reusable health checks |
+| HealthCheckPolicyID | `*string` | No | nil | References a shared [health check policy](health_check_policy.md) |
 | AffinityPolicyID | `*string` | No | nil | References session persistence settings |
 | TLSEnabled | bool | No | false | Initiates TLS to each selected backend |
 | TLSPolicyID | `*string` | No | nil | References backend TLS settings |
