@@ -43,12 +43,7 @@ type Listener struct {
 
 // NewListener supplies defaults before applying user settings.
 func NewListener() Listener {
-	return Listener{
-		BindAddress: "0.0.0.0",
-		TLSMode:     TLSDisabled,
-		IdleTimeout: time.Minute,
-		IsEnabled:   true,
-	}
+	return NewGlobalSettings().NewListener(TLSDisabled)
 }
 
 // Mode returns the routing layer or an empty value for an unknown protocol.

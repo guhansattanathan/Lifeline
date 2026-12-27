@@ -21,5 +21,5 @@ type BackendServer struct {
 
 // NewBackendServer applies defaults for a member of the given pool.
 func NewBackendServer(poolID string) BackendServer {
-	return BackendServer{PoolID: poolID, Weight: 1, IsEnabled: true}
+	return NewGlobalSettings().NewBackendServer(poolID)
 }

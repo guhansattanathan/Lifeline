@@ -36,13 +36,7 @@ type BackendPool struct {
 
 // NewBackendPool supplies defaults before applying user settings.
 func NewBackendPool() BackendPool {
-	return BackendPool{
-		Servers:         []BackendServer{},
-		Algorithm:       AlgorithmRoundRobin,
-		ConnectTimeout:  5 * time.Second,
-		ResponseTimeout: 30 * time.Second,
-		IsEnabled:       true,
-	}
+	return NewGlobalSettings().NewBackendPool(false)
 }
 
 // CompatibleWith checks protocol and TLS compatibility for a default or routed pool.
