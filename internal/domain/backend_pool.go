@@ -23,6 +23,7 @@ type BackendPool struct {
 	Algorithm           Algorithm
 	HealthCheckPolicyID *string
 	AffinityPolicyID    *string
+	RateLimitPolicyID   *string
 	TLSEnabled          bool // Initiate a separate TLS session to the backend.
 	TLSPolicyID         *string
 	ConnectTimeout      time.Duration

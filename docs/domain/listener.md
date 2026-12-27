@@ -21,7 +21,7 @@ A listener accepts client traffic on a local address and port. One Lifeline inst
 | `TLSPolicyID` | `*string` | For termination | `nil` | Selects a [TLS policy](tls_policy.md) |
 | `DefaultPoolID` | `string` | Yes | — | Destination for TCP or unmatched HTTP traffic |
 | `RoutingPolicyID` | `*string` | HTTP only, optional | `nil` | Shared [routing policy](routing_policy.md) evaluated before the default pool |
-| `RateLimitPolicyID` | `*string` | No | `nil` | Selects an optional rate limit policy |
+| `RateLimitPolicyID` | `*string` | No | `nil` | Selects an optional [rate limit policy](rate_limit_policy.md) |
 | `MaxConnections` | `uint32` | No | `0` (unlimited) | Caps simultaneous client connections |
 | `IdleTimeout` | `time.Duration` | No | 60 seconds | How long an inactive connection can stay open |
 | `IsEnabled` | `bool` | No | `true` | Whether to accept new traffic |

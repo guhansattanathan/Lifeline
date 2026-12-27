@@ -26,6 +26,7 @@ Call `NewBackendServer(poolID)` with the owning pool's ID, then supply the name,
 | Address | string | Yes | — | IPv4, IPv6 or resolvable hostname without a port |
 | Port | uint16 | Yes | — | Destination port from 1 to 65535 |
 | Weight | uint16 | No | 1 | Relative traffic share for weighted algorithms |
+| RateLimitPolicyID | `*string` | No | nil | [Rate limit](rate_limit_policy.md) for this membership |
 | MaxConnections | uint32 | No | 0 (unlimited) | Concurrent connections through this membership |
 | IsEnabled | bool | No | true | Allows new traffic |
 | IsBackup | bool | No | false | Receives traffic only when no primary is eligible |

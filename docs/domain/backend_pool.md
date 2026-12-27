@@ -18,6 +18,7 @@ Start with `NewBackendPool()` and supply the name and protocol. The management l
 | Algorithm | Algorithm | No | round_robin | Selects an eligible server |
 | HealthCheckPolicyID | `*string` | No | nil | References a shared [health check policy](health_check_policy.md) |
 | AffinityPolicyID | `*string` | No | nil | References a shared [affinity policy](affinity_policy.md) |
+| RateLimitPolicyID | `*string` | No | nil | [Rate limit](rate_limit_policy.md) across all traffic entering this pool |
 | TLSEnabled | bool | No | false | Initiates TLS to each selected backend |
 | TLSPolicyID | `*string` | No | nil | References a backend [TLS policy](tls_policy.md) |
 | ConnectTimeout | time.Duration | No | 5s | Time allowed to establish a backend connection |
