@@ -18,7 +18,7 @@ A listener accepts client traffic on a local address and port. One Lifeline inst
 | `Protocol` | `Protocol` | Yes | — | `tcp` or `http` |
 | `Mode()` | `ListenerMode` | Derived | — | Returns L4 or L7 from the protocol |
 | `TLSMode` | `TLSMode` | No | `disabled` | How Lifeline handles encryption |
-| `TLSPolicyID` | `*string` | For termination | `nil` | Selects a TLS policy |
+| `TLSPolicyID` | `*string` | For termination | `nil` | Selects a [TLS policy](tls_policy.md) |
 | `DefaultPoolID` | `string` | Yes | — | Destination for TCP or unmatched HTTP traffic |
 | `RoutingPolicyID` | `*string` | HTTP only, optional | `nil` | Shared [routing policy](routing_policy.md) evaluated before the default pool |
 | `RateLimitPolicyID` | `*string` | No | `nil` | Selects an optional rate limit policy |

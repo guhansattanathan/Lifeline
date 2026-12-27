@@ -17,6 +17,7 @@ Use NewHealthCheckPolicy with the desired probe protocol and supply a name. The 
 | Description | string | No | Empty | What the check measures |
 | Protocol | Protocol | Yes | — | tcp or http, independent of pool traffic |
 | TLSEnabled | bool | No | false | Use TLS for active probes, including HTTPS for HTTP |
+| TLSPolicyID | `*string` | No | nil | Optional [TLS policy](tls_policy.md) for encrypted probes |
 | Interval | time.Duration | Active | 5s | Time between probes |
 | Timeout | time.Duration | Active | 2s | Time allowed per probe |
 | HealthyThreshold | uint16 | Yes | 2 | Consecutive successes for recovery |

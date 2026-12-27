@@ -15,6 +15,7 @@ type HealthCheckPolicy struct {
 	Description         string
 	Protocol            Protocol
 	TLSEnabled          bool
+	TLSPolicyID         *string
 	Interval            time.Duration
 	Timeout             time.Duration
 	HealthyThreshold    uint16
@@ -68,6 +69,9 @@ func (p HealthCheckPolicy) Validate() error {
 	}
 	if p.HealthyThreshold == 0 || p.UnhealthyThreshold == 0 {
 		return fmt.Errorf("health thresholds must be positive")
+	}
+	if p.TLSPolicyID != nil && (!p.TLSEnabled || strings.TrimSpace(*p.TLSPolicyID) == "") {
+		return fmt.Errorf("a probe TLS policy requires TLS and a nonempty policy ID")
 	}
 	if !p.ActiveEnabled {
 		return nil

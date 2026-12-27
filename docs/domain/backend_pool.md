@@ -19,7 +19,7 @@ Start with `NewBackendPool()` and supply the name and protocol. The management l
 | HealthCheckPolicyID | `*string` | No | nil | References a shared [health check policy](health_check_policy.md) |
 | AffinityPolicyID | `*string` | No | nil | References session persistence settings |
 | TLSEnabled | bool | No | false | Initiates TLS to each selected backend |
-| TLSPolicyID | `*string` | No | nil | References backend TLS settings |
+| TLSPolicyID | `*string` | No | nil | References a backend [TLS policy](tls_policy.md) |
 | ConnectTimeout | time.Duration | No | 5s | Time allowed to establish a backend connection |
 | ResponseTimeout | time.Duration | No | 30s | Time to wait for an HTTP response after sending a request |
 | MaxConnections | uint32 | No | 0 (unlimited) | Caps backend connections across all members and referring listeners |
