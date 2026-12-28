@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
+
+var _ config.Store = (*Store)(nil)
 
 type certificateLink struct {
 	policy, certificate, role string
