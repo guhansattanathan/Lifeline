@@ -4,20 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
-
-type Config struct {
-	Settings            domain.GlobalSettings
-	Certificates        []domain.Certificate
-	TLSPolicies         []domain.TLSPolicy
-	HealthCheckPolicies []domain.HealthCheckPolicy
-	RateLimitPolicies   []domain.RateLimitPolicy
-	AffinityPolicies    []domain.AffinityPolicy
-	Pools               []domain.BackendPool
-	RoutingPolicies     []domain.RoutingPolicy
-	Listeners           []domain.Listener
-}
 
 type certificateLink struct {
 	policy, certificate, role string
@@ -29,30 +18,30 @@ var linkRows = table[certificateLink]{
 	fields: func(l *certificateLink) []any { return []any{&l.policy, &l.certificate, &l.role, &l.position} },
 }
 
-func (s *Store) Load(ctx context.Context) (Config, error) {
-	var c Config
-	err := s.transaction(ctx, c.read)
+func (s *Store) Load(ctx context.Context) (config.Snapshot, error) {
+	var c config.Snapshot
+	err := s.transaction(ctx, func(tx *sql.Tx) error { return readSnapshot(tx, &c) })
 	if err != nil {
-		return Config{}, err
+		return config.Snapshot{}, err
 	}
 	return c, nil
 }
 
 // Update edits a fresh snapshot atomically. The callback must not reenter the store.
-func (s *Store) Update(ctx context.Context, edit func(*Config) error) error {
+func (s *Store) Update(ctx context.Context, edit func(*config.Snapshot) error) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		var c Config
-		if err := c.read(tx); err != nil {
+		var c config.Snapshot
+		if err := readSnapshot(tx, &c); err != nil {
 			return err
 		}
 		if err := edit(&c); err != nil {
 			return err
 		}
-		return c.replace(tx)
+		return replaceSnapshot(tx, &c)
 	})
 }
 
-func (c *Config) read(tx *sql.Tx) error {
+func readSnapshot(tx *sql.Tx, c *config.Snapshot) error {
 	var (
 		settings []domain.GlobalSettings
 		servers  []domain.BackendServer
@@ -139,7 +128,7 @@ func (c *Config) read(tx *sql.Tx) error {
 	return nil
 }
 
-func (c *Config) replace(tx *sql.Tx) error {
+func replaceSnapshot(tx *sql.Tx, c *config.Snapshot) error {
 	if err := c.Settings.Validate(); err != nil {
 		return err
 	}

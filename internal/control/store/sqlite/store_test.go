@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -21,7 +22,7 @@ func TestPersistence(t *testing.T) {
 		return s
 	}
 	s := open()
-	err := s.Update(ctx, func(c *Config) error {
+	err := s.Update(ctx, func(c *config.Snapshot) error {
 		if !reflect.DeepEqual(c.Settings, domain.NewGlobalSettings()) {
 			t.Fatalf("unexpected settings: %+v", c.Settings)
 		}
@@ -62,7 +63,7 @@ func TestPersistence(t *testing.T) {
 	if c.Settings.DefaultConnectTimeout != 9*time.Second || c.Pools[0].ConnectTimeout != 5*time.Second || c.Pools[0].Servers[0].Port != 8080 || c.RoutingPolicies[0].Rules[0].Headers["X-Version"] != "2" || c.Certificates[0].PrivateKeyRef != "secret/a" || !reflect.DeepEqual(c.TLSPolicies[0].CertificateIDs, []string{"b", "a"}) || c.TLSPolicies[0].TrustedCAIDs[0] != "a" {
 		t.Fatalf("bad round trip: %+v", c)
 	}
-	err = s.Update(ctx, func(c *Config) error { c.Listeners[0].DefaultPoolID = "missing"; return nil })
+	err = s.Update(ctx, func(c *config.Snapshot) error { c.Listeners[0].DefaultPoolID = "missing"; return nil })
 	if err == nil {
 		t.Fatal("accepted dangling pool")
 	}

@@ -3,6 +3,7 @@ package databases_test
 import (
 	"database/sql"
 	"errors"
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"path/filepath"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 
 // Initialize through the real migration, then exercise constraints directly
 // so application validation cannot mask a missing database constraint.
-func schemaDB(t *testing.T, seed func(*sqlite.Config) error) *sql.DB {
+func schemaDB(t *testing.T, seed func(*config.Snapshot) error) *sql.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "schema.db")
 	store, err := sqlite.Open(path)
@@ -62,7 +63,7 @@ func TestGlobalSettingsSingleton(t *testing.T) {
 }
 
 func TestCertificatePositionsAreUniqueWithinRole(t *testing.T) {
-	db := schemaDB(t, func(c *sqlite.Config) error {
+	db := schemaDB(t, func(c *config.Snapshot) error {
 		policy := domain.NewTLSPolicy()
 		policy.ID, policy.Name = "web", "Web"
 		policy.CertificateIDs = []string{"a"}

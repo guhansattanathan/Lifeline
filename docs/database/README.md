@@ -9,7 +9,7 @@ if err != nil {
 }
 defer store.Close()
 
-return store.Update(ctx, func(c *sqlite.Config) error {
+return store.Update(ctx, func(c *config.Snapshot) error {
     c.Settings.DefaultConnectTimeout = 10 * time.Second
     c.Settings.UpdatedAt = time.Now().UTC()
     return nil
