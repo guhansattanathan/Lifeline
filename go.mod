@@ -1,4 +1,4 @@
-module github.com/guhansattanathan/Lifeline
+module github.com/guhansattanathan/LifelineLB
 
 go 1.27.5
 

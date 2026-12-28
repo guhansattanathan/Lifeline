@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
 
 type Config struct {

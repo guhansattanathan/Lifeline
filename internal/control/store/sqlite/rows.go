@@ -1,6 +1,6 @@
 package sqlite
 
-import "github.com/guhansattanathan/Lifeline/internal/domain"
+import "github.com/guhansattanathan/LifelineLB/internal/domain"
 
 var certificateRows = table[domain.Certificate]{
 	name: "certificates", order: "id",

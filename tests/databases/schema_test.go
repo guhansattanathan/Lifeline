@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/guhansattanathan/Lifeline/internal/control/store/sqlite"
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/control/store/sqlite"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )

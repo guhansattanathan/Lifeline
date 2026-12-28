@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 	_ "modernc.org/sqlite"
 )
 

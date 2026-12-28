@@ -1,7 +1,7 @@
 package domain_test
 
 import (
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 
 	"testing"
 	"time"

@@ -3,7 +3,7 @@ package domain_test
 import (
 	"testing"
 
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
 
 func TestRoutingReference(t *testing.T) {

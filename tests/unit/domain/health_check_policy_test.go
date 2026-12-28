@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/guhansattanathan/Lifeline/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
 
 func TestHealthCheckDefaults(t *testing.T) {
