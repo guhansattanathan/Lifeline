@@ -33,6 +33,9 @@ func (m *Manager) Load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}
+	if err := Validate(&cfg); err != nil {
+		return fmt.Errorf("validate loaded configuration: %w", err)
+	}
 	m.current.Store(&cfg)
 	return nil
 }
