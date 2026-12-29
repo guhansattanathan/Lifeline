@@ -15,7 +15,7 @@ var (
 	ErrBindingConflict      = errors.New("listener binding conflict")
 )
 
-// Validate checks instance-wide resource IDs and listener bindings without
+// Validate checks resource IDs, listener bindings and listener dependencies without
 // modifying the snapshot or opening sockets.
 func Validate(cfg *Snapshot) error {
 	if cfg == nil {
@@ -25,6 +25,9 @@ func Validate(cfg *Snapshot) error {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	if err := validateBindings(cfg.Listeners); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
+	if err := validateListeners(cfg); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	return nil

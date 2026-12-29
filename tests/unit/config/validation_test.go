@@ -41,7 +41,8 @@ func TestValidateResourceIDs(t *testing.T) {
 			t.Errorf("%s: got %v, want duplicate ID", name, err)
 		}
 	}
-	cfg := config.Snapshot{Pools: []domain.BackendPool{{ID: "web"}}, Listeners: []domain.Listener{{ID: "web"}}}
+	cfg := listenerSnapshot(domain.ProtocolHTTP)
+	cfg.Listeners[0].ID = cfg.Pools[0].ID
 	if err := config.Validate(&cfg); err != nil {
 		t.Errorf("shared ID across types: %v", err)
 	}
@@ -69,10 +70,13 @@ func TestValidateBindings(t *testing.T) {
 		{"zero port", "::", "::1", 0, false, config.ErrInvalidConfiguration},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := config.Snapshot{Listeners: []domain.Listener{
-				{ID: "a", Protocol: domain.ProtocolHTTP, BindAddress: tc.a, Port: 443, IsEnabled: true},
-				{ID: "b", Protocol: domain.ProtocolTCP, BindAddress: tc.b, Port: tc.port, IsEnabled: !tc.disabled},
-			}}
+			cfg := listenerSnapshot(domain.ProtocolHTTP)
+			tcp := listenerSnapshot(domain.ProtocolTCP)
+			cfg.Listeners[0].BindAddress = tc.a
+			b := tcp.Listeners[0]
+			b.BindAddress, b.Port, b.IsEnabled = tc.b, tc.port, !tc.disabled
+			cfg.Listeners = append(cfg.Listeners, b)
+			cfg.Pools = append(cfg.Pools, tcp.Pools[0])
 			if err := config.Validate(&cfg); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
@@ -83,7 +87,8 @@ func TestValidateBindings(t *testing.T) {
 func TestManagerRejectsInvalidReload(t *testing.T) {
 	invalid := false
 	m := config.NewManager(loadFunc(func(context.Context) (config.Snapshot, error) {
-		s := config.Snapshot{Listeners: []domain.Listener{{ID: "original"}}}
+		s := listenerSnapshot(domain.ProtocolHTTP)
+		s.Listeners[0].ID = "original"
 		if invalid {
 			s.Listeners = append(s.Listeners, s.Listeners[0])
 		}
