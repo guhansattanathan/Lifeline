@@ -151,3 +151,107 @@ func TestManagerSnapshotDuringReload(t *testing.T) {
 		t.Fatalf("previous configuration unavailable during reload, err = %v", err)
 	}
 }
+
+// beforeCommitStore lets tests observe or abort a staged SQLite transaction.
+type beforeCommitStore struct {
+	config.Store
+	beforeCommit func() error
+}
+
+func (s *beforeCommitStore) Update(ctx context.Context, edit func(*config.Snapshot) error) error {
+	return s.Store.Update(ctx, func(cfg *config.Snapshot) error {
+		if err := edit(cfg); err != nil {
+			return err
+		}
+		if s.beforeCommit != nil {
+			return s.beforeCommit()
+		}
+		return nil
+	})
+}
+
+func TestManagerRuntimeTransaction(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "manager.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := &beforeCommitStore{Store: db}
+	r := &testRuntime{}
+	m := config.NewManagerWithRuntime(store, r)
+	check := func(name string) {
+		t.Helper()
+		s, err := m.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		persisted, err := db.Load(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Settings.InstanceName != name || persisted.Settings.InstanceName != name || r.active != name || r.staged != 0 {
+			t.Fatalf("want %q, snapshot %q, database %q, runtime %+v", name, s.Settings.InstanceName, persisted.Settings.InstanceName, r)
+		}
+	}
+	if err := m.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	initial := domain.NewGlobalSettings().InstanceName
+	check(initial)
+	failure := errors.New("injected failure")
+	rename := func(s *config.Snapshot) error {
+		s.Settings.InstanceName = "updated"
+		return nil
+	}
+	if err := m.Update(ctx, func(s *config.Snapshot) error {
+		s.Settings.InstanceName = "edited"
+		return failure
+	}); !errors.Is(err, failure) {
+		t.Fatalf("edit error = %v", err)
+	}
+	check(initial)
+	if err := m.Update(ctx, func(s *config.Snapshot) error {
+		s.Settings.InstanceName = ""
+		return nil
+	}); err == nil || r.prepares != 1 {
+		t.Fatalf("invalid edit reached runtime or succeeded: %v, %+v", err, r)
+	}
+	check(initial)
+	r.prepareErr = failure
+	if err := m.Update(ctx, rename); !errors.Is(err, failure) {
+		t.Fatalf("prepare error = %v", err)
+	}
+	check(initial)
+	if err := m.Load(ctx); !errors.Is(err, failure) {
+		t.Fatalf("reload error = %v", err)
+	}
+	check(initial)
+	r.prepareErr = nil
+	store.beforeCommit = func() error {
+		s, err := m.Snapshot()
+		if err != nil || s.Settings.InstanceName != initial || r.active != initial || r.staged != 1 {
+			t.Errorf("unexpected state before commit: %v, %+v", err, r)
+		}
+		return failure
+	}
+	if err := m.Update(ctx, rename); !errors.Is(err, failure) || r.discards != 1 {
+		t.Fatalf("failed transaction: %v, %+v", err, r)
+	}
+	check(initial)
+	store.beforeCommit = nil
+	if err := db.Update(ctx, func(s *config.Snapshot) error {
+		s.Settings.DefaultIdleTimeout = 42 * time.Second
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Update(ctx, rename); err != nil {
+		t.Fatal(err)
+	}
+	check("updated")
+	s, err := m.Snapshot()
+	if err != nil || s.Settings.DefaultIdleTimeout != 42*time.Second {
+		t.Fatalf("update lost externally persisted settings: %v", err)
+	}
+}

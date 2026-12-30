@@ -11,8 +11,10 @@ import (
 
 // Until the engine exists, model publication with the instance name alone.
 type testRuntime struct {
-	active string
-	staged int
+	prepareErr         error
+	prepares, discards int
+	active             string
+	staged             int
 }
 
 type testPreparedConfig struct {
@@ -27,6 +29,10 @@ func (r *testRuntime) Prepare(ctx context.Context, cfg *config.Snapshot) (config
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	r.prepares++
+	if r.prepareErr != nil {
+		return nil, r.prepareErr
+	}
 	r.staged++
 	return &testPreparedConfig{runtime: r, name: cfg.Settings.InstanceName}, nil
 }
@@ -37,6 +43,7 @@ func (p *testPreparedConfig) Activate() {
 }
 
 func (p *testPreparedConfig) Discard() {
+	p.runtime.discards++
 	p.runtime.staged--
 }
 
