@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lifeline · Local management</title>
+<style>
+body{margin:0;background:#f3f7fa;color:#132e48;font:17px system-ui;display:grid;min-height:100vh;place-items:center}
+main{width:min(80vw,420px);padding:36px;background:white;border:1px solid #dae3ea;border-radius:18px}
+small{color:#126c60;font-weight:650;letter-spacing:.1em}h1{margin:14px 0}p{line-height:1.6}
+button{background:#125748;color:white;border:0;border-radius:7px;padding:11px 18px;font:inherit;cursor:pointer}
+</style>
+<main><small>LIFELINE / LOCAL MANAGEMENT</small><h1>Session</h1>
+<p role="status">Checking your session…</p><button hidden>Sign out</button></main>
+<script nonce="__NONCE__">
+const token=location.hash.slice(1);
+history.replaceState(null,"","/dashboard");
+const statusText=document.querySelector("p"), button=document.querySelector("button");
+const request=(path,body)=>fetch("/api/v1/auth/"+path,body?{
+ method:"POST",headers:{"Content-Type":"application/json","X-Lifeline-Request":"1"},body:JSON.stringify(body)
+}:{});
+async function refresh(){
+ const active=(await request("session")).ok;
+ button.hidden=!active;
+ statusText.textContent=active?"Signed in to this Lifeline instance.":"Run lifeline dashboard in your terminal to sign in.";
+}
+function failed(){statusText.textContent="Could not reach Lifeline. Check that it is running."}
+async function start(){
+ if(token && !(await request("login",{token})).ok){
+ statusText.textContent="Login link expired or invalid. Run lifeline dashboard again.";return;
+ }
+ await refresh();
+}
+button.onclick=async()=>{try{await request("logout",{});await refresh()}catch{failed()}};
+start().catch(failed);
+</script></html>

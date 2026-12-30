@@ -1,12 +1,13 @@
 package api
 
 import (
+	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"net/http"
 )
 
-func newRouter() http.Handler {
+func newRouter(m *auth.Manager) http.Handler {
 	mux := http.NewServeMux()
-	// Public liveness only. Management resources will require a session.
+	registerAuth(mux, m)
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

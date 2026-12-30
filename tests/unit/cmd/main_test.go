@@ -1,4 +1,4 @@
-package main
+package cmd_test
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guhansattanathan/LifelineLB/internal/cli"
 	"github.com/guhansattanathan/LifelineLB/internal/control/api"
 )
 
@@ -22,7 +23,7 @@ func TestStartAndShutdown(t *testing.T) {
 		return context.Background()
 	}
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, srv) }()
+	go func() { done <- cli.Run(ctx, srv, func() error { return nil }) }()
 	select {
 	case addr := <-ready:
 		client := http.Client{Timeout: 3 * time.Second}
