@@ -2,9 +2,11 @@
 package api
 
 import (
-	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"net/http"
 	"time"
+
+	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 )
 
 const DefaultAddr = "127.0.0.1:9090"
@@ -16,9 +18,14 @@ func NewServer() *http.Server {
 
 // NewServerWithKey uses a fresh, per-process owner key shared with the CLI.
 func NewServerWithKey(key auth.Key) *http.Server {
+	return NewManagementServer(key, nil)
+}
+
+// NewManagementServer serves configuration routes when a manager is supplied.
+func NewManagementServer(key auth.Key, manager *config.Manager) *http.Server {
 	return &http.Server{
 		Addr:              DefaultAddr,
-		Handler:           newRouter(auth.New(key, time.Now)),
+		Handler:           newRouter(auth.New(key, time.Now), manager),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

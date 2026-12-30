@@ -6,10 +6,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/api"
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/store/sqlite"
 )
 
 func Start(ctx context.Context) error {
@@ -18,9 +22,27 @@ func Start(ctx context.Context) error {
 		return err
 	}
 	key := auth.NewKey()
-	srv := api.NewServerWithKey(key)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, ".lifeline")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	db, err := sqlite.Open(filepath.Join(dir, "lifeline.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	manager := config.NewManager(db)
+	if err := manager.Load(ctx); err != nil {
+		return err
+	}
+	srv := api.NewManagementServer(key, manager)
 	return Run(ctx, srv, func() error { return SaveKey(path, key) })
 }
+
 func Run(ctx context.Context, srv *http.Server, onListen func() error) error {
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
