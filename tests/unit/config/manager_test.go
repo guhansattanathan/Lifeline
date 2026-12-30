@@ -79,7 +79,7 @@ func TestManagerFailedLoadAndSnapshotIsolation(t *testing.T) {
 			return config.Snapshot{}, err
 		}
 		return config.Snapshot{
-			Pools: []domain.BackendPool{{ID: "pool", Servers: []domain.BackendServer{{ID: "server", PoolID: "pool", Address: "original"}}}},
+			Pools: []domain.BackendPool{{ID: "pool", Protocol: domain.ProtocolTCP, Servers: []domain.BackendServer{{ID: "server", PoolID: "pool", Address: "original"}}}},
 		}, nil
 	}))
 	cancelled, cancel := context.WithCancel(t.Context())

@@ -7,7 +7,7 @@ import (
 )
 
 // Disabled listeners release their bindings but still need valid references.
-func validateListeners(cfg *Snapshot) error {
+func validateListeners(cfg *Snapshot, policies policyIndex) error {
 	if len(cfg.Listeners) == 0 {
 		return nil
 	}
@@ -16,19 +16,9 @@ func validateListeners(cfg *Snapshot) error {
 		p := &cfg.Pools[i]
 		pools[p.ID] = p
 	}
-	tls := make(map[string]*domain.TLSPolicy, len(cfg.TLSPolicies))
-	for i := range cfg.TLSPolicies {
-		p := &cfg.TLSPolicies[i]
-		tls[p.ID] = p
-	}
 	routes := make(map[string]bool, len(cfg.RoutingPolicies))
 	for i := range cfg.RoutingPolicies {
 		routes[cfg.RoutingPolicies[i].ID] = true
-	}
-	limits := make(map[string]*domain.RateLimitPolicy, len(cfg.RateLimitPolicies))
-	for i := range cfg.RateLimitPolicies {
-		p := &cfg.RateLimitPolicies[i]
-		limits[p.ID] = p
 	}
 
 	for _, l := range cfg.Listeners {
@@ -49,7 +39,7 @@ func validateListeners(cfg *Snapshot) error {
 			if l.TLSPolicyID == nil {
 				return fmt.Errorf("listener %q: TLS termination requires a TLS policy", l.ID)
 			}
-			p := tls[*l.TLSPolicyID]
+			p := policies.tls[*l.TLSPolicyID]
 			if p == nil {
 				return fmt.Errorf("listener %q: TLS policy %q not found", l.ID, *l.TLSPolicyID)
 			}
@@ -59,14 +49,8 @@ func validateListeners(cfg *Snapshot) error {
 		} else if l.TLSPolicyID != nil {
 			return fmt.Errorf("listener %q: TLS policy %q requires TLS termination", l.ID, *l.TLSPolicyID)
 		}
-		if id := l.RateLimitPolicyID; id != nil {
-			p := limits[*id]
-			if p == nil {
-				return fmt.Errorf("listener %q: rate limit policy %q not found", l.ID, *id)
-			}
-			if err := p.ValidateForProtocol(l.Protocol); err != nil {
-				return fmt.Errorf("listener %q: rate limit policy %q: %w", l.ID, p.ID, err)
-			}
+		if err := policies.validateRateLimit(l.RateLimitPolicyID, l.Protocol); err != nil {
+			return fmt.Errorf("listener %q: %w", l.ID, err)
 		}
 	}
 	return nil

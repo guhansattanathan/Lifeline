@@ -15,7 +15,7 @@ var (
 	ErrBindingConflict      = errors.New("listener binding conflict")
 )
 
-// Validate checks resource IDs, listener bindings and listener dependencies without
+// Validate checks resource IDs, bindings and listener and backend dependencies without
 // modifying the snapshot or opening sockets.
 func Validate(cfg *Snapshot) error {
 	if cfg == nil {
@@ -27,8 +27,47 @@ func Validate(cfg *Snapshot) error {
 	if err := validateBindings(cfg.Listeners); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
-	if err := validateListeners(cfg); err != nil {
+	policies := indexPolicies(cfg)
+	if err := validateListeners(cfg, policies); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
+	if err := validateBackendPools(cfg, policies); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
+	return nil
+}
+
+type policyIndex struct {
+	tls    map[string]*domain.TLSPolicy
+	limits map[string]*domain.RateLimitPolicy
+}
+
+func indexPolicies(cfg *Snapshot) policyIndex {
+	idx := policyIndex{
+		tls:    make(map[string]*domain.TLSPolicy, len(cfg.TLSPolicies)),
+		limits: make(map[string]*domain.RateLimitPolicy, len(cfg.RateLimitPolicies)),
+	}
+	for i := range cfg.TLSPolicies {
+		p := &cfg.TLSPolicies[i]
+		idx.tls[p.ID] = p
+	}
+	for i := range cfg.RateLimitPolicies {
+		p := &cfg.RateLimitPolicies[i]
+		idx.limits[p.ID] = p
+	}
+	return idx
+}
+
+func (idx policyIndex) validateRateLimit(id *string, protocol domain.Protocol) error {
+	if id == nil {
+		return nil
+	}
+	p := idx.limits[*id]
+	if p == nil {
+		return fmt.Errorf("rate limit policy %q not found", *id)
+	}
+	if err := p.ValidateForProtocol(protocol); err != nil {
+		return fmt.Errorf("rate limit policy %q: %w", p.ID, err)
 	}
 	return nil
 }
