@@ -20,6 +20,9 @@ var schema string
 //go:embed migrations/002.sql
 var optionalProbePort string
 
+//go:embed migrations/003.sql
+var sealedCertificateKeys string
+
 type Store struct{ db *sql.DB }
 
 // Open initializes a new file or opens a supported database.
@@ -39,7 +42,7 @@ func Open(path string) (*Store, error) {
 			return err
 		}
 		switch version {
-		case 2:
+		case 3:
 			return nil
 		case 0:
 			if _, err := tx.Exec(schema); err != nil {
@@ -54,7 +57,12 @@ func Open(path string) (*Store, error) {
 			if _, err := tx.Exec(optionalProbePort); err != nil {
 				return fmt.Errorf("migrate health check ports: %w", err)
 			}
-			_, err := tx.Exec("PRAGMA user_version=2")
+			fallthrough
+		case 2:
+			if _, err := tx.Exec(sealedCertificateKeys); err != nil {
+				return fmt.Errorf("migrate certificate keys: %w", err)
+			}
+			_, err := tx.Exec("PRAGMA user_version=3")
 			return err
 		default:
 			return fmt.Errorf("unsupported schema version %d", version)

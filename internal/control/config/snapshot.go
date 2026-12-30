@@ -34,6 +34,7 @@ func (s *Snapshot) Clone() *Snapshot {
 
 	c.Certificates = slices.Clone(s.Certificates)
 	for i := range c.Certificates {
+		c.Certificates[i].SealedKey = slices.Clone(s.Certificates[i].SealedKey)
 		c.Certificates[i].Domains = slices.Clone(s.Certificates[i].Domains)
 	}
 	c.TLSPolicies = slices.Clone(s.TLSPolicies)

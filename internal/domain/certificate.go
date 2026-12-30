@@ -15,6 +15,7 @@ type Certificate struct {
 	Description    string
 	CertificatePEM string
 	PrivateKeyRef  string `json:"-"`
+	SealedKey      []byte `json:"-"`
 	Domains        []string
 	Issuer         string
 	SerialNumber   string

@@ -5,13 +5,14 @@ import (
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 )
 
-func newRouter(m *auth.Manager, manager *config.Manager) http.Handler {
+func newRouter(m *auth.Manager, manager *config.Manager, keys *keystore.Keys) http.Handler {
 	mux := http.NewServeMux()
 	registerAuth(mux, m)
 	if manager != nil {
-		registerManagement(mux, m, manager)
+		registerManagement(mux, m, manager, keys)
 	}
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})

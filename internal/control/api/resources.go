@@ -18,8 +18,10 @@ type resource[T any] struct {
 	create   func(*config.Snapshot, patch) T
 	metadata func(*T) (*string, *time.Time, *time.Time)
 	editable func(*T) fields
-	enrich   func(*T, fields)
-	check    func(*T, patch) error
+	// decode handles resources with write-only fields or custom wire formats.
+	decode func(*T, patch) error
+	enrich func(*T, fields)
+	check  func(*T, patch) error
 }
 
 func (res resource[T]) register(route registerRoute, path string) {
@@ -38,6 +40,9 @@ func (res resource[T]) view(item *T) fields {
 }
 
 func (res resource[T]) edit(item *T, input patch) error {
+	if res.decode != nil {
+		return res.decode(item, input)
+	}
 	if err := res.editable(item).apply(input); err != nil {
 		return err
 	}

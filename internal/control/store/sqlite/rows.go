@@ -4,7 +4,7 @@ import "github.com/guhansattanathan/LifelineLB/internal/domain"
 
 var certificateRows = table[domain.Certificate]{
 	name: "certificates", order: "id",
-	columns: `id, name, description, certificate_pem, private_key_ref, domains, issuer, serial_number, not_before, not_after, created_at, updated_at`,
+	columns: `id, name, description, certificate_pem, private_key_ref, sealed_key, domains, issuer, serial_number, not_before, not_after, created_at, updated_at`,
 	fields: func(r *domain.Certificate) []any {
 		return []any{
 			&r.ID,
@@ -12,6 +12,7 @@ var certificateRows = table[domain.Certificate]{
 			&r.Description,
 			&r.CertificatePEM,
 			&r.PrivateKeyRef,
+			&r.SealedKey,
 			jsonField(&r.Domains),
 			&r.Issuer,
 			&r.SerialNumber,

@@ -7,6 +7,7 @@ import (
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 )
 
 const DefaultAddr = "127.0.0.1:9090"
@@ -23,9 +24,14 @@ func NewServerWithKey(key auth.Key) *http.Server {
 
 // NewManagementServer serves configuration routes when a manager is supplied.
 func NewManagementServer(key auth.Key, manager *config.Manager) *http.Server {
+	return NewManagementServerWithKeys(key, manager, nil)
+}
+
+// NewManagementServerWithKeys also enables local private-key uploads.
+func NewManagementServerWithKeys(key auth.Key, manager *config.Manager, keys *keystore.Keys) *http.Server {
 	return &http.Server{
 		Addr:              DefaultAddr,
-		Handler:           newRouter(auth.New(key, time.Now), manager),
+		Handler:           newRouter(auth.New(key, time.Now), manager, keys),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

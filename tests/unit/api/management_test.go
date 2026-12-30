@@ -15,6 +15,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/api"
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 	"github.com/guhansattanathan/LifelineLB/internal/control/store/sqlite"
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
@@ -59,8 +60,13 @@ func (c managementClient) call(method, path, body string, status int) string {
 
 func connect(t *testing.T, m *config.Manager) managementClient {
 	t.Helper()
+	return connectWithKeys(t, m, nil)
+}
+
+func connectWithKeys(t *testing.T, m *config.Manager, keys *keystore.Keys) managementClient {
+	t.Helper()
 	key := auth.NewKey()
-	srv := httptest.NewServer(api.NewManagementServer(key, m).Handler)
+	srv := httptest.NewServer(api.NewManagementServerWithKeys(key, m, keys).Handler)
 	t.Cleanup(srv.Close)
 	c := managementClient{t, srv.Client(), srv.URL}
 	c.call("GET", settingsPath, "", 401)

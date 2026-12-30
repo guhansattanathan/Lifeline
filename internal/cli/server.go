@@ -39,7 +39,30 @@ func Start(ctx context.Context) error {
 	if err := manager.Load(ctx); err != nil {
 		return err
 	}
-	srv := api.NewManagementServer(key, manager)
+	snapshot, err := manager.Snapshot()
+	if err != nil {
+		return err
+	}
+	allowCreate := true
+	for _, c := range snapshot.Certificates {
+		if len(c.SealedKey) != 0 {
+			allowCreate = false
+			break
+		}
+	}
+	keys, err := TLSKeys(filepath.Join(dir, "tls.master"), allowCreate)
+	if err != nil {
+		return err
+	}
+	for i := range snapshot.Certificates {
+		c := &snapshot.Certificates[i]
+		if len(c.SealedKey) != 0 {
+			if _, err := keys.Identity(c); err != nil {
+				return err
+			}
+		}
+	}
+	srv := api.NewManagementServerWithKeys(key, manager, keys)
 	return Run(ctx, srv, func() error { return SaveKey(path, key) })
 }
 

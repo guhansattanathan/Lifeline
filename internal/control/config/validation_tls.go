@@ -31,7 +31,7 @@ func validateTLS(cfg *Snapshot) error {
 			}
 			return nil
 		}
-		if err := validateCertificateRole(c, wantCA, now); err != nil {
+		if err := ValidateCertificateRole(c, wantCA, now); err != nil {
 			return fmt.Errorf("certificate %q: %w", id, err)
 		}
 		checked[id] = wantCA
@@ -55,8 +55,8 @@ func validateTLS(cfg *Snapshot) error {
 	return nil
 }
 
-// Check the supplied links only. The last issuer need not be a trusted root.
-func validateCertificateRole(c *domain.Certificate, wantCA bool, now time.Time) error {
+// ValidateCertificateRole checks the supplied links only. The last issuer need not be a trusted root.
+func ValidateCertificateRole(c *domain.Certificate, wantCA bool, now time.Time) error {
 	chain, err := domain.ParseCertificateChain(c.CertificatePEM)
 	if err != nil {
 		return err

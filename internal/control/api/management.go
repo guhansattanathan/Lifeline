@@ -11,6 +11,7 @@ import (
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 )
 
 const poolsPath = "/api/v1/backend-pools"
@@ -70,7 +71,7 @@ func (f fields) view() fields {
 	return f
 }
 
-func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *config.Manager) {
+func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *config.Manager, keys *keystore.Keys) {
 	route := func(path, allow string, op operation) {
 		methods := strings.Split(allow, ", ")
 		mux.Handle(path, localOnly(requireSession(sessions, func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +89,7 @@ func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *con
 	route(poolsPath+"/{pool}/servers", "GET, HEAD, POST", servers)
 	route(poolsPath+"/{pool}/servers/{server}", "GET, HEAD, PATCH, DELETE", server)
 	registerListenersAndPolicies(route)
+	registerTLS(route, keys)
 }
 
 func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Manager, op operation) {
