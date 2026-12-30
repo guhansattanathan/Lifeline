@@ -8,26 +8,13 @@ import (
 
 // Pool membership and policy references apply even to disabled resources.
 func validateBackendPools(cfg *Snapshot, policies policyIndex) error {
-	if len(cfg.Pools) == 0 {
-		return nil
-	}
-	checks := make(map[string]*domain.HealthCheckPolicy, len(cfg.HealthCheckPolicies))
-	for i := range cfg.HealthCheckPolicies {
-		p := &cfg.HealthCheckPolicies[i]
-		checks[p.ID] = p
-	}
-	affinity := make(map[string]*domain.AffinityPolicy, len(cfg.AffinityPolicies))
-	for i := range cfg.AffinityPolicies {
-		p := &cfg.AffinityPolicies[i]
-		affinity[p.ID] = p
-	}
 	for i := range cfg.Pools {
 		pool := &cfg.Pools[i]
 		if pool.Protocol != domain.ProtocolTCP && pool.Protocol != domain.ProtocolHTTP {
 			return fmt.Errorf("pool %q: unsupported protocol %q", pool.ID, pool.Protocol)
 		}
 		if id := pool.HealthCheckPolicyID; id != nil {
-			p := checks[*id]
+			p := policies.checks[*id]
 			if p == nil {
 				return fmt.Errorf("pool %q: health check policy %q not found", pool.ID, *id)
 			}
@@ -37,7 +24,7 @@ func validateBackendPools(cfg *Snapshot, policies policyIndex) error {
 			}
 		}
 		if id := pool.AffinityPolicyID; id != nil {
-			p := affinity[*id]
+			p := policies.affinity[*id]
 			if p == nil {
 				return fmt.Errorf("pool %q: affinity policy %q not found", pool.ID, *id)
 			}

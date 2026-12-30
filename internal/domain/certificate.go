@@ -29,32 +29,40 @@ func NewCertificate(name, chain, keyRef string) (Certificate, error) {
 	if strings.TrimSpace(name) == "" {
 		return Certificate{}, fmt.Errorf("certificate requires a name")
 	}
-	var leaf *x509.Certificate
+	certs, err := ParseCertificateChain(chain)
+	if err != nil {
+		return Certificate{}, err
+	}
+	leaf := certs[0]
+	if !leaf.IsCA && strings.TrimSpace(keyRef) == "" {
+		return Certificate{}, fmt.Errorf("server certificate requires a private key reference")
+	}
+	return Certificate{Name: name, CertificatePEM: chain, PrivateKeyRef: keyRef, Domains: leaf.DNSNames, Issuer: leaf.Issuer.String(), SerialNumber: leaf.SerialNumber.String(), NotBefore: leaf.NotBefore, NotAfter: leaf.NotAfter}, nil
+}
+
+// ParseCertificateChain parses public PEM blocks in order without establishing trust.
+func ParseCertificateChain(chain string) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
 	const begin = "-----BEGIN CERTIFICATE-----"
 	const end = "-----END CERTIFICATE-----"
 	for rest := strings.TrimSpace(chain); rest != ""; {
 		body, tail, ok := strings.Cut(rest, end)
 		if !ok || !strings.HasPrefix(body, begin) || strings.Contains(body[len(begin):], "-----BEGIN") {
-			return Certificate{}, fmt.Errorf("expected a public certificate chain")
+			return nil, fmt.Errorf("expected a public certificate chain")
 		}
 		block, _ := pem.Decode([]byte(body + end))
 		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 {
-			return Certificate{}, fmt.Errorf("invalid certificate PEM")
+			return nil, fmt.Errorf("invalid certificate PEM")
 		}
 		parsed, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
-			return Certificate{}, fmt.Errorf("invalid X.509 certificate: %w", err)
+			return nil, fmt.Errorf("invalid X.509 certificate: %w", err)
 		}
-		if leaf == nil {
-			leaf = parsed
-		}
+		certs = append(certs, parsed)
 		rest = strings.TrimSpace(tail)
 	}
-	if leaf == nil {
-		return Certificate{}, fmt.Errorf("empty certificate chain")
+	if len(certs) == 0 {
+		return nil, fmt.Errorf("empty certificate chain")
 	}
-	if !leaf.IsCA && strings.TrimSpace(keyRef) == "" {
-		return Certificate{}, fmt.Errorf("server certificate requires a private key reference")
-	}
-	return Certificate{Name: name, CertificatePEM: chain, PrivateKeyRef: keyRef, Domains: leaf.DNSNames, Issuer: leaf.Issuer.String(), SerialNumber: leaf.SerialNumber.String(), NotBefore: leaf.NotBefore, NotAfter: leaf.NotAfter}, nil
+	return certs, nil
 }

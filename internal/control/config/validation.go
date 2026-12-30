@@ -15,8 +15,8 @@ var (
 	ErrBindingConflict      = errors.New("listener binding conflict")
 )
 
-// Validate checks resource IDs, bindings, and dependencies between listeners,
-// routing policies and backends without modifying the snapshot or opening sockets.
+// Validate checks resource IDs, bindings and configuration dependencies
+// without modifying the snapshot or opening sockets.
 func Validate(cfg *Snapshot) error {
 	if cfg == nil {
 		return fmt.Errorf("%w: nil snapshot", ErrInvalidConfiguration)
@@ -28,6 +28,9 @@ func Validate(cfg *Snapshot) error {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	policies := indexPolicies(cfg)
+	if err := validateSettings(cfg.Settings, policies); err != nil {
+		return fmt.Errorf("%w: global settings: %w", ErrInvalidConfiguration, err)
+	}
 	pools := make(map[string]*domain.BackendPool, len(cfg.Pools))
 	for i := range cfg.Pools {
 		p := &cfg.Pools[i]
@@ -42,18 +45,36 @@ func Validate(cfg *Snapshot) error {
 	if err := validateRouting(cfg.RoutingPolicies, pools); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
+	if err := validateTLS(cfg); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
+	if err := validatePolicies(cfg, policies); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
 	return nil
 }
 
 type policyIndex struct {
-	tls    map[string]*domain.TLSPolicy
-	limits map[string]*domain.RateLimitPolicy
+	checks   map[string]*domain.HealthCheckPolicy
+	affinity map[string]*domain.AffinityPolicy
+	tls      map[string]*domain.TLSPolicy
+	limits   map[string]*domain.RateLimitPolicy
 }
 
 func indexPolicies(cfg *Snapshot) policyIndex {
 	idx := policyIndex{
-		tls:    make(map[string]*domain.TLSPolicy, len(cfg.TLSPolicies)),
-		limits: make(map[string]*domain.RateLimitPolicy, len(cfg.RateLimitPolicies)),
+		checks:   make(map[string]*domain.HealthCheckPolicy, len(cfg.HealthCheckPolicies)),
+		affinity: make(map[string]*domain.AffinityPolicy, len(cfg.AffinityPolicies)),
+		tls:      make(map[string]*domain.TLSPolicy, len(cfg.TLSPolicies)),
+		limits:   make(map[string]*domain.RateLimitPolicy, len(cfg.RateLimitPolicies)),
+	}
+	for i := range cfg.HealthCheckPolicies {
+		p := &cfg.HealthCheckPolicies[i]
+		idx.checks[p.ID] = p
+	}
+	for i := range cfg.AffinityPolicies {
+		p := &cfg.AffinityPolicies[i]
+		idx.affinity[p.ID] = p
 	}
 	for i := range cfg.TLSPolicies {
 		p := &cfg.TLSPolicies[i]

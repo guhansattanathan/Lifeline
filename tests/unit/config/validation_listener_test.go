@@ -36,7 +36,7 @@ func TestListenerRelationships(t *testing.T) {
 	s := listenerSnapshot(domain.ProtocolHTTP)
 	tls := domain.NewTLSPolicy()
 	tls.ID, tls.Name, tls.CertificateIDs = "tls", "Frontend TLS", []string{"cert"}
-	s.Certificates = []domain.Certificate{{ID: "cert"}}
+	s.Certificates = []domain.Certificate{testCertificate(t, "cert", false, nil)}
 	s.TLSPolicies = []domain.TLSPolicy{tls}
 	routes := domain.NewRoutingPolicy()
 	routes.ID, routes.Name = "routes", "Web"

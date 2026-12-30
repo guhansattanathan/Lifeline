@@ -79,7 +79,8 @@ func TestManagerFailedLoadAndSnapshotIsolation(t *testing.T) {
 			return config.Snapshot{}, err
 		}
 		return config.Snapshot{
-			Pools: []domain.BackendPool{{ID: "pool", Protocol: domain.ProtocolTCP, Servers: []domain.BackendServer{{ID: "server", PoolID: "pool", Address: "original"}}}},
+			Settings: domain.NewGlobalSettings(),
+			Pools:    []domain.BackendPool{{ID: "pool", Protocol: domain.ProtocolTCP, Servers: []domain.BackendServer{{ID: "server", PoolID: "pool", Address: "original"}}}},
 		}, nil
 	}))
 	cancelled, cancel := context.WithCancel(t.Context())
@@ -122,7 +123,9 @@ func TestManagerSnapshotDuringReload(t *testing.T) {
 		close(started)
 		select {
 		case <-resume:
-			return config.Snapshot{}, nil
+			settings := domain.NewGlobalSettings()
+			settings.InstanceName = "reloaded"
+			return config.Snapshot{Settings: settings}, nil
 		case <-ctx.Done():
 			return config.Snapshot{}, ctx.Err()
 		}
