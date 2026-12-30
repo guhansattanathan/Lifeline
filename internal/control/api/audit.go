@@ -14,6 +14,14 @@ import (
 
 const auditPath = "/api/v1/audit-logs"
 
+type auditMode int
+
+const (
+	auditAuth auditMode = iota
+	auditManagement
+	auditPolling
+)
+
 type auditWriter struct {
 	http.ResponseWriter
 	status int
@@ -28,7 +36,7 @@ func (w *auditWriter) WriteHeader(status int) {
 
 // Failed requests and non-mutating operations have no configuration transaction.
 // Record them independently without retaining request bodies, cookies or URLs.
-func audited(manager *config.Manager, sessions *auth.Manager, route string, mutation bool, next http.Handler) http.Handler {
+func audited(manager *config.Manager, sessions *auth.Manager, route string, mode auditMode, next http.Handler) http.Handler {
 	if manager == nil {
 		return next
 	}
@@ -44,10 +52,10 @@ func audited(manager *config.Manager, sessions *auth.Manager, route string, muta
 			status = 200
 		}
 		if status < 400 {
-			if mutation && r.Method != "GET" && r.Method != "HEAD" {
+			if mode == auditManagement && r.Method != "GET" && r.Method != "HEAD" {
 				return
 			}
-			if route == auditPath {
+			if route == auditPath || mode == auditPolling {
 				return
 			}
 			if route == "/api/v1/auth/login" || route == "/api/v1/auth/cli" {

@@ -14,6 +14,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/control/store/sqlite"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/mock"
 )
 
 func Start(ctx context.Context) error {
@@ -35,7 +36,7 @@ func Start(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	manager := config.NewManager(db)
+	manager := config.NewManagerWithRuntime(db, mock.New())
 	if err := manager.Load(ctx); err != nil {
 		return err
 	}

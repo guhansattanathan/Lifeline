@@ -86,7 +86,7 @@ func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *con
 			}
 			serveOperation(w, r, manager, path, op)
 		}))
-		mux.Handle(path, audited(manager, sessions, path, true, handler))
+		mux.Handle(path, audited(manager, sessions, path, auditManagement, handler))
 	}
 	route(auditPath, "GET, HEAD", nil)
 	route(exportPath, "GET, HEAD", exportConfiguration)

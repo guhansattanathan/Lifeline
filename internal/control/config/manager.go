@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+
+	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
 )
 
 // ErrNotLoaded indicates that no configuration has been loaded successfully.
@@ -28,6 +30,13 @@ func NewManager(store Store) *Manager {
 // A nil runtime enables configuration-only use. The caller owns both dependencies.
 func NewManagerWithRuntime(store Store, runtime Runtime) *Manager {
 	return &Manager{store: store, runtime: runtime}
+}
+
+// Monitoring exposes only the read side of the runtime that receives updates.
+// Configuration-only managers have no provider.
+func (m *Manager) Monitoring() monitor.Provider {
+	provider, _ := m.runtime.(monitor.Provider)
+	return provider
 }
 
 // Load serializes reads from the store while keeping the previous snapshot

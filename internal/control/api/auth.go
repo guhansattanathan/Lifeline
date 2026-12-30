@@ -64,7 +64,7 @@ func registerAuth(mux *http.ServeMux, m *auth.Manager, manager *config.Manager) 
 	route := func(method, path string, fn http.HandlerFunc) {
 		handler := localOnly(fn)
 		if method == "POST" {
-			handler = audited(manager, m, path, false, handler)
+			handler = audited(manager, m, path, auditAuth, handler)
 		}
 		mux.Handle(method+" "+path, handler)
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
