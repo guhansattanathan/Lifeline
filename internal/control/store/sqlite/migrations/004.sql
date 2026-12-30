@@ -1,0 +1,9 @@
+CREATE TABLE audit_log (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ occurred_at DATETIME NOT NULL,
+ actor TEXT NOT NULL,
+ method TEXT NOT NULL,
+ route TEXT NOT NULL,
+ resource_id TEXT NOT NULL,
+ status INTEGER NOT NULL
+);

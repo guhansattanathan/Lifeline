@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
 
-func settings(s *config.Snapshot, r *http.Request, input patch) (any, error) {
-	g := &s.Settings
-	f := fields{
+func settingsFields(g *domain.GlobalSettings) fields {
+	return fields{
 		"instance_name":                  &g.InstanceName,
 		"log_level":                      &g.LogLevel,
 		"metrics_enabled":                &g.MetricsEnabled,
@@ -25,6 +25,10 @@ func settings(s *config.Snapshot, r *http.Request, input patch) (any, error) {
 		"default_affinity_policy_id":     &g.DefaultAffinityPolicyID,
 		"default_tls_policy_id":          &g.DefaultTLSPolicyID,
 	}
+}
+func settings(s *config.Snapshot, r *http.Request, input patch) (any, error) {
+	g := &s.Settings
+	f := settingsFields(g)
 	if input != nil {
 		if err := f.apply(input); err != nil {
 			return nil, err

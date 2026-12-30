@@ -74,15 +74,23 @@ func (f fields) view() fields {
 func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *config.Manager, keys *keystore.Keys) {
 	route := func(path, allow string, op operation) {
 		methods := strings.Split(allow, ", ")
-		mux.Handle(path, localOnly(requireSession(sessions, func(w http.ResponseWriter, r *http.Request) {
+		handler := localOnly(requireSession(sessions, func(w http.ResponseWriter, r *http.Request) {
 			if !slices.Contains(methods, r.Method) {
 				w.Header().Set("Allow", allow)
 				writeError(w, 405, "method_not_allowed", "Method not allowed.")
 				return
 			}
-			serveOperation(w, r, manager, op)
-		})))
+			if path == auditPath {
+				auditLog(w, r, manager)
+				return
+			}
+			serveOperation(w, r, manager, path, op)
+		}))
+		mux.Handle(path, audited(manager, sessions, path, true, handler))
 	}
+	route(auditPath, "GET, HEAD", nil)
+	route(exportPath, "GET, HEAD", exportConfiguration)
+	route(importPath, "POST", importConfiguration)
 	route("/api/v1/settings", "GET, HEAD, PATCH", settings)
 	route(poolsPath, "GET, HEAD, POST", pools)
 	route(poolsPath+"/{pool}", "GET, HEAD, PATCH, DELETE", pool)
@@ -92,7 +100,7 @@ func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *con
 	registerTLS(route, keys)
 }
 
-func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Manager, op operation) {
+func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Manager, path string, op operation) {
 	var result any
 	var err error
 	read := r.Method == "GET" || r.Method == "HEAD"
@@ -109,7 +117,11 @@ func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Mana
 		}
 		var input patch
 		if r.Method != "DELETE" {
-			if !ReadJSON(w, r, &input) {
+			limit := int64(maxBodyBytes)
+			if path == importPath {
+				limit = 16 << 20
+			}
+			if !readLimitedJSON(w, r, &input, limit) {
 				return
 			}
 			if len(input) == 0 {
@@ -117,9 +129,21 @@ func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Mana
 				return
 			}
 		}
-		err = manager.Update(r.Context(), func(s *config.Snapshot) error {
+		event := config.AuditEvent{Actor: "owner", Method: r.Method, Route: path, ResourceID: resourceID(r), Status: 200}
+		if r.Method == "POST" && path != importPath {
+			event.Status = 201
+		}
+		if r.Method == "DELETE" {
+			event.Status = 204
+		}
+		err = manager.UpdateAudited(r.Context(), &event, func(s *config.Snapshot) error {
 			var editErr error
 			result, editErr = op(s, r, input)
+			if resource, ok := result.(fields); ok {
+				if id, ok := resource["id"].(string); ok {
+					event.ResourceID = id
+				}
+			}
 			return editErr
 		})
 	}
@@ -143,6 +167,13 @@ func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Mana
 		default:
 			writeError(w, 500, "internal_error", "Configuration operation failed.")
 		}
+		return
+	}
+	if path == exportPath {
+		w.Header().Set("Content-Disposition", `attachment; filename="lifeline-config.json"`)
+	}
+	if path == importPath {
+		WriteJSON(w, 200, result)
 		return
 	}
 	switch r.Method {

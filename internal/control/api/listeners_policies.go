@@ -11,7 +11,21 @@ import (
 )
 
 func registerListenersAndPolicies(route registerRoute) {
-	resource[domain.Listener]{
+	listenerResource().register(route, "/api/v1/listeners")
+
+	healthCheckPolicyResource().register(route, "/api/v1/health-check-policies")
+
+	rateLimitPolicyResource().register(route, "/api/v1/rate-limit-policies")
+
+	affinityPolicyResource().register(route, "/api/v1/affinity-policies")
+
+	routingPolicyResource().register(route, "/api/v1/routing-policies")
+	route("/api/v1/routing-policies/{policy}/rules", "GET, HEAD, POST", routingRules)
+	route("/api/v1/routing-policies/{policy}/rules/{rule}", "GET, HEAD, PATCH, DELETE", routingRules)
+}
+
+func listenerResource() resource[domain.Listener] {
+	return resource[domain.Listener]{
 		items: func(s *config.Snapshot) *[]domain.Listener { return &s.Listeners },
 		create: func(s *config.Snapshot, input patch) domain.Listener {
 			mode := domain.TLSDisabled
@@ -51,9 +65,11 @@ func registerListenersAndPolicies(route registerRoute) {
 			}
 			return nil
 		},
-	}.register(route, "/api/v1/listeners")
+	}
+}
 
-	resource[domain.HealthCheckPolicy]{
+func healthCheckPolicyResource() resource[domain.HealthCheckPolicy] {
+	return resource[domain.HealthCheckPolicy]{
 		items: func(s *config.Snapshot) *[]domain.HealthCheckPolicy { return &s.HealthCheckPolicies },
 		create: func(s *config.Snapshot, input patch) domain.HealthCheckPolicy {
 			var protocol domain.Protocol
@@ -93,9 +109,11 @@ func registerListenersAndPolicies(route registerRoute) {
 			}
 			return nil
 		},
-	}.register(route, "/api/v1/health-check-policies")
+	}
+}
 
-	resource[domain.RateLimitPolicy]{
+func rateLimitPolicyResource() resource[domain.RateLimitPolicy] {
+	return resource[domain.RateLimitPolicy]{
 		items:  func(s *config.Snapshot) *[]domain.RateLimitPolicy { return &s.RateLimitPolicies },
 		create: func(s *config.Snapshot, input patch) domain.RateLimitPolicy { return domain.NewRateLimitPolicy() },
 		metadata: func(p *domain.RateLimitPolicy) (*string, *time.Time, *time.Time) {
@@ -114,9 +132,11 @@ func registerListenersAndPolicies(route registerRoute) {
 				"is_enabled":  &p.IsEnabled,
 			}
 		},
-	}.register(route, "/api/v1/rate-limit-policies")
+	}
+}
 
-	resource[domain.AffinityPolicy]{
+func affinityPolicyResource() resource[domain.AffinityPolicy] {
+	return resource[domain.AffinityPolicy]{
 		items:  func(s *config.Snapshot) *[]domain.AffinityPolicy { return &s.AffinityPolicies },
 		create: func(s *config.Snapshot, input patch) domain.AffinityPolicy { return domain.NewAffinityPolicy() },
 		metadata: func(p *domain.AffinityPolicy) (*string, *time.Time, *time.Time) {
@@ -135,9 +155,11 @@ func registerListenersAndPolicies(route registerRoute) {
 				"is_enabled":       &p.IsEnabled,
 			}
 		},
-	}.register(route, "/api/v1/affinity-policies")
+	}
+}
 
-	resource[domain.RoutingPolicy]{
+func routingPolicyResource() resource[domain.RoutingPolicy] {
+	return resource[domain.RoutingPolicy]{
 		items:  func(s *config.Snapshot) *[]domain.RoutingPolicy { return &s.RoutingPolicies },
 		create: func(s *config.Snapshot, input patch) domain.RoutingPolicy { return domain.NewRoutingPolicy() },
 		metadata: func(p *domain.RoutingPolicy) (*string, *time.Time, *time.Time) {
@@ -151,7 +173,5 @@ func registerListenersAndPolicies(route registerRoute) {
 			}
 		},
 		enrich: func(p *domain.RoutingPolicy, f fields) { f["rules"] = ruleList(p) },
-	}.register(route, "/api/v1/routing-policies")
-	route("/api/v1/routing-policies/{policy}/rules", "GET, HEAD, POST", routingRules)
-	route("/api/v1/routing-policies/{policy}/rules/{rule}", "GET, HEAD, PATCH, DELETE", routingRules)
+	}
 }

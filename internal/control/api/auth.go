@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 )
 
 //go:embed dashboard.html
@@ -59,9 +60,13 @@ func localOnly(next http.Handler) http.Handler {
 	})
 }
 
-func registerAuth(mux *http.ServeMux, m *auth.Manager) {
+func registerAuth(mux *http.ServeMux, m *auth.Manager, manager *config.Manager) {
 	route := func(method, path string, fn http.HandlerFunc) {
-		mux.Handle(method+" "+path, localOnly(fn))
+		handler := localOnly(fn)
+		if method == "POST" {
+			handler = audited(manager, m, path, false, handler)
+		}
+		mux.Handle(method+" "+path, handler)
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 			allow := method
 			if method == "GET" {

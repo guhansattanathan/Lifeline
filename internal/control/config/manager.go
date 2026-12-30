@@ -51,6 +51,12 @@ func (m *Manager) Load(ctx context.Context) error {
 // Update edits the latest persisted configuration, even before the first Load.
 // The edit must not reenter the store or call Load or Update on this manager.
 func (m *Manager) Update(ctx context.Context, edit func(*Snapshot) error) error {
+	return m.UpdateAudited(ctx, nil, edit)
+}
+
+// UpdateAudited commits a successful event alongside the configuration.
+// The edit may populate a generated resource ID before the transaction commits.
+func (m *Manager) UpdateAudited(ctx context.Context, event *AuditEvent, edit func(*Snapshot) error) error {
 	if edit == nil {
 		return errors.New("configuration edit is required")
 	}
@@ -59,7 +65,15 @@ func (m *Manager) Update(ctx context.Context, edit func(*Snapshot) error) error 
 
 	var next *Snapshot
 	var prepared PreparedConfig
-	err := m.store.Update(ctx, func(cfg *Snapshot) error {
+	update := m.store.Update
+	if event != nil {
+		store, ok := m.store.(AuditStore)
+		if !ok {
+			return ErrAuditUnavailable
+		}
+		update = func(ctx context.Context, fn func(*Snapshot) error) error { return store.UpdateAudited(ctx, event, fn) }
+	}
+	err := update(ctx, func(cfg *Snapshot) error {
 		if err := edit(cfg); err != nil {
 			return fmt.Errorf("edit configuration: %w", err)
 		}

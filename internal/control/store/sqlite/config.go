@@ -32,6 +32,10 @@ func (s *Store) Load(ctx context.Context) (config.Snapshot, error) {
 
 // Update edits a fresh snapshot atomically. The callback must not reenter the store.
 func (s *Store) Update(ctx context.Context, edit func(*config.Snapshot) error) error {
+	return s.UpdateAudited(ctx, nil, edit)
+}
+
+func (s *Store) UpdateAudited(ctx context.Context, event *config.AuditEvent, edit func(*config.Snapshot) error) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		var c config.Snapshot
 		if err := readSnapshot(tx, &c); err != nil {
@@ -40,7 +44,13 @@ func (s *Store) Update(ctx context.Context, edit func(*config.Snapshot) error) e
 		if err := edit(&c); err != nil {
 			return err
 		}
-		return replaceSnapshot(tx, &c)
+		if err := replaceSnapshot(tx, &c); err != nil {
+			return err
+		}
+		if event != nil {
+			return insertAudit(tx, *event)
+		}
+		return nil
 	})
 }
 

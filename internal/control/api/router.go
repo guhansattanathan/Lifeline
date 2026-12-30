@@ -10,7 +10,7 @@ import (
 
 func newRouter(m *auth.Manager, manager *config.Manager, keys *keystore.Keys) http.Handler {
 	mux := http.NewServeMux()
-	registerAuth(mux, m)
+	registerAuth(mux, m, manager)
 	if manager != nil {
 		registerManagement(mux, m, manager, keys)
 	}

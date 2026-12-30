@@ -14,15 +14,18 @@ const maxBodyBytes = 1 << 20
 // ReadJSON decodes one JSON object into a request struct. On failure it writes
 // the response and the handler must return immediately.
 func ReadJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return readLimitedJSON(w, r, dst, maxBodyBytes)
+}
+func readLimitedJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeError(w, 415, "unsupported_media_type", "Expected application/json.")
 		return false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	var limit *http.MaxBytesError
 	if errors.As(err, &limit) {
-		writeError(w, 413, "body_too_large", "Request exceeds 1 MiB.")
+		writeError(w, 413, "body_too_large", "Request exceeds the size limit.")
 		return false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
