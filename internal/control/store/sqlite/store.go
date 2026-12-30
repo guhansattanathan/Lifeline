@@ -17,6 +17,9 @@ import (
 //go:embed migrations/001.sql
 var schema string
 
+//go:embed migrations/002.sql
+var optionalProbePort string
+
 type Store struct{ db *sql.DB }
 
 // Open initializes a new file or opens a supported database.
@@ -36,7 +39,7 @@ func Open(path string) (*Store, error) {
 			return err
 		}
 		switch version {
-		case 1:
+		case 2:
 			return nil
 		case 0:
 			if _, err := tx.Exec(schema); err != nil {
@@ -46,7 +49,12 @@ func Open(path string) (*Store, error) {
 			if err := globalSettingsRows.insert(tx, []domain.GlobalSettings{settings}); err != nil {
 				return err
 			}
-			_, err := tx.Exec("PRAGMA user_version=1")
+			fallthrough
+		case 1:
+			if _, err := tx.Exec(optionalProbePort); err != nil {
+				return fmt.Errorf("migrate health check ports: %w", err)
+			}
+			_, err := tx.Exec("PRAGMA user_version=2")
 			return err
 		default:
 			return fmt.Errorf("unsupported schema version %d", version)

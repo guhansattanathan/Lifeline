@@ -30,15 +30,19 @@ func invalidField(format string, args ...any) error {
 }
 
 // Writable fields point into the transaction snapshot. Omitted values keep
-// their existing values or creation defaults. Only policy references may clear.
+// their existing values or creation defaults. Only optional fields may clear.
 func (f fields) apply(input patch) error {
 	for name, raw := range input {
 		dst, ok := f[name]
 		if !ok {
 			return invalidField("unknown or read-only field %q", name)
 		}
-		if _, nullable := dst.(**string); !nullable && string(raw) == "null" {
-			return invalidField("%s cannot be null", name)
+		if string(raw) == "null" {
+			switch dst.(type) {
+			case **string, **uint16:
+			default:
+				return invalidField("%s cannot be null", name)
+			}
 		}
 		if d, ok := dst.(*time.Duration); ok {
 			var value string
@@ -83,6 +87,7 @@ func registerManagement(mux *http.ServeMux, sessions *auth.Manager, manager *con
 	route(poolsPath+"/{pool}", "GET, HEAD, PATCH, DELETE", pool)
 	route(poolsPath+"/{pool}/servers", "GET, HEAD, POST", servers)
 	route(poolsPath+"/{pool}/servers/{server}", "GET, HEAD, PATCH, DELETE", server)
+	registerListenersAndPolicies(route)
 }
 
 func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Manager, op operation) {
@@ -123,6 +128,8 @@ func serveOperation(w http.ResponseWriter, r *http.Request, manager *config.Mana
 			writeError(w, 404, "not_found", "Resource not found.")
 		case errors.As(err, &invalid):
 			writeError(w, 422, "invalid_field", invalid.Error())
+		case errors.Is(err, config.ErrBindingConflict):
+			writeError(w, 409, "binding_conflict", "Another enabled listener already uses this address and port.")
 		case errors.Is(err, config.ErrInvalidConfiguration):
 			if r.Method == "DELETE" {
 				writeError(w, 409, "in_use", "The resource is still referenced.")
