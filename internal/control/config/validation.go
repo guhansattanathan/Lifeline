@@ -15,8 +15,8 @@ var (
 	ErrBindingConflict      = errors.New("listener binding conflict")
 )
 
-// Validate checks resource IDs, bindings and listener and backend dependencies without
-// modifying the snapshot or opening sockets.
+// Validate checks resource IDs, bindings, and dependencies between listeners,
+// routing policies and backends without modifying the snapshot or opening sockets.
 func Validate(cfg *Snapshot) error {
 	if cfg == nil {
 		return fmt.Errorf("%w: nil snapshot", ErrInvalidConfiguration)
@@ -28,10 +28,18 @@ func Validate(cfg *Snapshot) error {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	policies := indexPolicies(cfg)
-	if err := validateListeners(cfg, policies); err != nil {
+	pools := make(map[string]*domain.BackendPool, len(cfg.Pools))
+	for i := range cfg.Pools {
+		p := &cfg.Pools[i]
+		pools[p.ID] = p
+	}
+	if err := validateListeners(cfg, policies, pools); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	if err := validateBackendPools(cfg, policies); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
+	}
+	if err := validateRouting(cfg.RoutingPolicies, pools); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfiguration, err)
 	}
 	return nil

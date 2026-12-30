@@ -7,14 +7,9 @@ import (
 )
 
 // Disabled listeners release their bindings but still need valid references.
-func validateListeners(cfg *Snapshot, policies policyIndex) error {
+func validateListeners(cfg *Snapshot, policies policyIndex, pools map[string]*domain.BackendPool) error {
 	if len(cfg.Listeners) == 0 {
 		return nil
-	}
-	pools := make(map[string]*domain.BackendPool, len(cfg.Pools))
-	for i := range cfg.Pools {
-		p := &cfg.Pools[i]
-		pools[p.ID] = p
 	}
 	routes := make(map[string]bool, len(cfg.RoutingPolicies))
 	for i := range cfg.RoutingPolicies {
