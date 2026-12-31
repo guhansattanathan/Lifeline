@@ -14,10 +14,10 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/auth"
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/control/store/sqlite"
-	"github.com/guhansattanathan/LifelineLB/internal/engine/mock"
+	"github.com/guhansattanathan/LifelineLB/internal/engine"
 )
 
-func Start(ctx context.Context) error {
+func Start(ctx context.Context) (err error) {
 	path, err := keyPath()
 	if err != nil {
 		return err
@@ -36,7 +36,15 @@ func Start(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	manager := config.NewManagerWithRuntime(db, mock.New())
+	runtime := engine.New()
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if shutdownErr := runtime.Shutdown(shutdown); shutdownErr != nil {
+			err = errors.Join(err, shutdownErr)
+		}
+	}()
+	manager := config.NewManagerWithRuntime(db, runtime)
 	if err := manager.Load(ctx); err != nil {
 		return err
 	}
