@@ -41,20 +41,22 @@ type Traffic struct {
 }
 
 type Pool struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Health         string   `json:"health"`
-	HealthyServers int      `json:"healthy_servers"`
-	EnabledServers int      `json:"enabled_servers"`
-	UsingBackup    bool     `json:"using_backup"`
-	Servers        []Server `json:"servers"`
+	ActiveConnections uint64   `json:"active_connections"`
+	ID                string   `json:"id"`
+	Name              string   `json:"name"`
+	Health            string   `json:"health"`
+	HealthyServers    int      `json:"healthy_servers"`
+	EnabledServers    int      `json:"enabled_servers"`
+	UsingBackup       bool     `json:"using_backup"`
+	Servers           []Server `json:"servers"`
 }
 
 type Server struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Address string `json:"address"`
-	Port    uint16 `json:"port"`
-	Backup  bool   `json:"is_backup"`
-	Health  string `json:"health"`
+	ActiveConnections uint64 `json:"active_connections"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Address           string `json:"address"`
+	Port              uint16 `json:"port"`
+	Backup            bool   `json:"is_backup"`
+	Health            string `json:"health"`
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/backend"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/compiler"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
@@ -22,6 +23,11 @@ var (
 	ErrNotActive = errors.New("engine has no active configuration")
 )
 
+type generation struct {
+	*plan.Configuration
+	backends *backend.Generation
+}
+
 // Runtime publishes immutable snapshots. A reader keeps its generation alive
 // across reloads without holding the publication lock while doing work.
 type Runtime struct {
@@ -29,7 +35,8 @@ type Runtime struct {
 	mu        sync.Mutex
 	listeners *listener.Manager
 	compiler  *compiler.Compiler
-	active    *plan.Configuration
+	active    *generation
+	backends  *backend.Manager
 	closing   bool
 	inFlight  int // preparations and readers
 	drained   chan struct{}
@@ -43,6 +50,7 @@ func New() *Runtime {
 func NewWithKeys(keys *keystore.Keys) *Runtime {
 	return &Runtime{
 		listeners: listener.New(nil),
+		backends:  backend.New(),
 		compiler:  compiler.New(keys),
 		started:   time.Now(),
 		drained:   make(chan struct{}),

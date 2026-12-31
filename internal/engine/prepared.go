@@ -6,12 +6,11 @@ import (
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
-	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
 type prepared struct {
 	runtime *Runtime
-	next    *plan.Configuration
+	next    *generation
 	sockets *listener.Prepared
 }
 
@@ -36,6 +35,11 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 		r.release()
 		return nil, err
 	}
+	pools, err := r.backends.Prepare(ctx, next)
+	if err != nil {
+		r.release()
+		return nil, err
+	}
 	sockets, err := r.listeners.Prepare(ctx, next)
 	if err != nil {
 		if errors.Is(err, listener.ErrClosed) {
@@ -44,7 +48,7 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 		r.release()
 		return nil, err
 	}
-	p := &prepared{runtime: r, next: next, sockets: sockets}
+	p := &prepared{runtime: r, next: &generation{Configuration: next, backends: pools}, sockets: sockets}
 	if err := ctx.Err(); err != nil {
 		p.Discard()
 		return nil, err
@@ -63,6 +67,7 @@ func (p *prepared) finish(publish bool) {
 		return
 	}
 	if publish && !r.closing {
+		p.next.backends.Activate()
 		r.active = p.next
 		p.sockets.Activate()
 	} else {

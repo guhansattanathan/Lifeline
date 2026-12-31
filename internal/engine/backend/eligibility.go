@@ -1,0 +1,106 @@
+package backend
+
+import (
+	"sync"
+
+	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
+)
+
+// Candidate exposes a read-only plan and a point-in-time connection count.
+type Candidate struct {
+	Server *plan.Server
+	Active uint64
+}
+
+func room(active uint64, limit uint32) bool { return limit == 0 || active < uint64(limit) }
+
+func (p *Pool) available(v *member) bool {
+	if !v.spec.IsEnabled || v.draining || v.health == Unhealthy {
+		return false
+	}
+	if v.health == Unknown && p.spec.Check != nil && p.spec.Check.ActiveEnabled {
+		return false
+	}
+	return room(p.generation.manager.servers[v.key], v.spec.MaxConnections)
+}
+
+func (p *Pool) hasRoom() bool {
+	return p.spec.IsEnabled && room(p.generation.manager.pools[p.spec.ID], p.spec.MaxConnections)
+}
+
+func (p *Pool) hasPrimary() bool {
+	for _, s := range p.spec.Primary {
+		if p.available(p.byID[s.ID]) {
+			return true
+		}
+	}
+	return false
+}
+
+// Candidates returns primaries in configuration order, or backups only when
+// no primary is eligible. The caller may reorder its own slice.
+func (p *Pool) Candidates() []Candidate {
+	m := p.generation.manager
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.current != p.generation || !p.hasRoom() {
+		return nil
+	}
+	var out []Candidate
+	for _, group := range [][]*plan.Server{p.spec.Primary, p.spec.Backup} {
+		for _, s := range group {
+			v := p.byID[s.ID]
+			if p.available(v) {
+				out = append(out, Candidate{Server: s, Active: m.servers[v.key]})
+			}
+		}
+		if len(out) > 0 {
+			break
+		}
+	}
+	return out
+}
+
+// Reserve rechecks both capacity limits and backup priority atomically.
+// A failed reservation means the caller should refresh its candidates.
+func (p *Pool) Reserve(id string) (*Lease, bool) {
+	m := p.generation.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v := p.byID[id]
+	if m.current != p.generation || v == nil || !p.hasRoom() || !p.available(v) || (v.spec.IsBackup && p.hasPrimary()) {
+		return nil, false
+	}
+	m.pools[p.spec.ID]++
+	m.servers[v.key]++
+	return &Lease{manager: m, key: v.key, server: v.spec}, true
+}
+
+// Lease holds one pool slot and one member slot, even across reloads.
+type Lease struct {
+	once    sync.Once
+	manager *Manager
+	key     memberKey
+	server  *plan.Server
+}
+
+func (l *Lease) Server() *plan.Server { return l.server }
+
+func (l *Lease) Release() {
+	l.once.Do(func() {
+		m := l.manager
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.servers[l.key]--
+		if m.servers[l.key] == 0 {
+			delete(m.servers, l.key)
+		}
+		m.pools[l.key.pool]--
+		if m.pools[l.key.pool] == 0 {
+			delete(m.pools, l.key.pool)
+		}
+		if m.stopped && len(m.pools) == 0 {
+			close(m.drained)
+		}
+	})
+}

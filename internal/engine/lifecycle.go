@@ -1,13 +1,9 @@
 package engine
 
-import (
-	"context"
-
-	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
-)
+import "context"
 
 // acquire pins one generation. Each successful acquisition requires a release.
-func (r *Runtime) acquire() (*plan.Configuration, error) {
+func (r *Runtime) acquire() (*generation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closing {
@@ -49,8 +45,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		}
 	}
 	sockets := r.listeners.Stop()
+	pools := r.backends.Stop()
 	r.mu.Unlock()
-	for _, done := range []<-chan struct{}{r.drained, sockets} {
+	for _, done := range []<-chan struct{}{r.drained, sockets, pools} {
 		select {
 		case <-done:
 			continue

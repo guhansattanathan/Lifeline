@@ -31,30 +31,12 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 			status.EnabledListeners++
 		}
 	}
-	pools := make([]monitor.Pool, 0, len(cfg.Pools))
-	for _, p := range cfg.Pools {
-		if err := ctx.Err(); err != nil {
-			return monitor.Report{}, err
-		}
-		pool := monitor.Pool{ID: p.ID, Name: p.Name, Health: "unknown", Servers: make([]monitor.Server, 0, len(p.Servers))}
-		status.BackendServers += len(p.Servers)
-		for _, s := range p.Servers {
-			server := monitor.Server{ID: s.ID, Name: s.Name, Address: s.Address, Port: s.Port, Backup: s.IsBackup, Health: "disabled"}
-			if p.IsEnabled && s.IsEnabled {
-				server.Health = "unknown"
-				pool.EnabledServers++
-			}
-			pool.Servers = append(pool.Servers, server)
-		}
-		switch {
-		case !p.IsEnabled:
-			pool.Health = "disabled"
-		case len(p.Servers) == 0:
-			pool.Health = "empty"
-		case pool.EnabledServers == 0:
-			pool.Health = "unavailable"
-		}
-		pools = append(pools, pool)
+	pools, err := cfg.backends.Report(ctx)
+	if err != nil {
+		return monitor.Report{}, err
+	}
+	for _, pool := range pools {
+		status.BackendServers += len(pool.Servers)
 	}
 	return monitor.Report{Status: status, Pools: pools, Traffic: traffic}, nil
 }

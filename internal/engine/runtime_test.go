@@ -9,6 +9,7 @@ import (
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/backend"
 )
 
 func stage(t *testing.T, r *Runtime, name string) config.PreparedConfig {
@@ -208,4 +209,55 @@ func loopbackSnapshot(t *testing.T) *config.Snapshot {
 	cfg.Listeners[0].BindAddress = "127.0.0.1"
 	cfg.Listeners[0].Port = uint16(ln.Addr().(*net.TCPAddr).Port)
 	return cfg
+}
+
+func TestRuntimeBackendLifecycle(t *testing.T) {
+	r := testRuntime(t)
+	cfg := testSnapshot()
+	cfg.Listeners = nil
+	cfg.Pools[0].MaxConnections = 1
+	publish := func(commit bool) {
+		p, err := r.Prepare(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commit {
+			p.Activate()
+		} else {
+			p.Discard()
+		}
+	}
+	publish(true)
+	pool := r.active.backends.Pool("pool")
+	if !pool.SetHealth("one", backend.Healthy) {
+		t.Fatal("health update rejected")
+	}
+	lease, ok := pool.Reserve("one")
+	if !ok {
+		t.Fatal("reservation rejected")
+	}
+	defer lease.Release()
+	cfg.Pools[0].Name = "renamed"
+	publish(false)
+	if pool != r.active.backends.Pool("pool") {
+		t.Fatal("discard replaced live pool")
+	}
+	publish(true)
+	report, err := r.Report(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := report.Pools[0]
+	if got.Name != "renamed" || got.Health != "healthy" || got.ActiveConnections != 1 || got.Servers[0].ActiveConnections != 1 || report.Traffic.ActiveConnections != 0 {
+		t.Fatal(report)
+	}
+	if len(r.active.backends.Pool("pool").Candidates()) != 0 {
+		t.Fatal("reload lost reservation")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := r.Shutdown(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	lease.Release()
 }
