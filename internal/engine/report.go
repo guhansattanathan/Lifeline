@@ -7,7 +7,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
 )
 
-// Report describes configured capacity. Until listeners and health probes are
+// Report describes configured capacity. Until proxies and health probes are
 // running, enabled endpoints have unknown health and traffic is not served.
 func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 	if err := ctx.Err(); err != nil {
@@ -19,6 +19,12 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 	}
 	defer r.release()
 
+	r.mu.Lock()
+	traffic := monitor.Traffic{TotalConnections: r.listeners.total}
+	for _, count := range r.listeners.connections {
+		traffic.ActiveConnections += count
+	}
+	r.mu.Unlock()
 	status := monitor.Status{
 		Source: "engine", State: "configured", InstanceName: cfg.Settings.InstanceName,
 		StartedAt: r.started.UTC(), UptimeSeconds: uint64(time.Since(r.started) / time.Second),
@@ -54,5 +60,5 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 		}
 		pools = append(pools, pool)
 	}
-	return monitor.Report{Status: status, Pools: pools}, nil
+	return monitor.Report{Status: status, Pools: pools, Traffic: traffic}, nil
 }

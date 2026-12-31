@@ -23,13 +23,15 @@ var (
 // Runtime publishes immutable snapshots. A reader keeps its generation alive
 // across reloads without holding the publication lock while doing work.
 type Runtime struct {
-	started  time.Time
-	mu       sync.Mutex
-	keys     *keystore.Keys
-	active   *compiledConfig
-	closing  bool
-	inFlight int // preparations (through Activate/Discard) and active readers
-	drained  chan struct{}
+	started   time.Time
+	mu        sync.Mutex
+	bindMu    sync.Mutex
+	listeners listenerManager
+	keys      *keystore.Keys
+	active    *compiledConfig
+	closing   bool
+	inFlight  int // preparations, readers, accept loops and handlers
+	drained   chan struct{}
 }
 
 func New() *Runtime {
@@ -38,12 +40,19 @@ func New() *Runtime {
 
 // NewWithKeys enables compilation of TLS termination identities.
 func NewWithKeys(keys *keystore.Keys) *Runtime {
-	return &Runtime{keys: keys, started: time.Now(), drained: make(chan struct{})}
+	return &Runtime{
+		listeners: listenerManager{
+			sockets:     make(map[binding]*managedSocket),
+			connections: make(map[string]uint64),
+		},
+		keys: keys, started: time.Now(), drained: make(chan struct{}),
+	}
 }
 
 type prepared struct {
 	runtime *Runtime
 	next    *compiledConfig
+	sockets listenerSet
 }
 
 // Prepare stages a validated snapshot independently of the caller's storage.
@@ -67,7 +76,17 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 		r.release()
 		return nil, err
 	}
-	return &prepared{runtime: r, next: next}, nil
+	sockets, err := r.stageListeners(ctx, next)
+	if err != nil {
+		r.release()
+		return nil, err
+	}
+	p := &prepared{runtime: r, next: next, sockets: sockets}
+	if err := ctx.Err(); err != nil {
+		p.Discard()
+		return nil, err
+	}
+	return p, nil
 }
 
 func (p *prepared) Activate() { p.finish(true) }
@@ -80,9 +99,13 @@ func (p *prepared) finish(publish bool) {
 	if p.next == nil {
 		return
 	}
-	if publish {
+	if publish && !r.closing {
 		r.active = p.next
+		r.activateLocked(p.sockets)
+	} else {
+		r.dropLocked(p.sockets)
 	}
+	p.sockets = nil
 	p.next = nil
 	r.doneLocked()
 }
@@ -125,6 +148,7 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.mu.Lock()
 	if !r.closing {
 		r.closing = true
+		r.stopListenersLocked()
 		if r.inFlight == 0 {
 			r.stopLocked()
 		}

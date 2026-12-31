@@ -22,10 +22,10 @@ func stage(t *testing.T, r *Runtime, name string) config.PreparedConfig {
 }
 
 func TestPublication(t *testing.T) {
-	r := New()
+	r := testRuntime(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	cfg := testSnapshot()
+	cfg := loopbackSnapshot(t)
 	p, err := r.Prepare(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestPublication(t *testing.T) {
 }
 
 func TestReloadAndShutdown(t *testing.T) {
-	r := New()
+	r := testRuntime(t)
 	stage(t, r, "first").Activate()
 	first, err := r.acquire()
 	if err != nil {
@@ -103,9 +103,10 @@ func TestReloadAndShutdown(t *testing.T) {
 }
 
 func TestConcurrentReload(t *testing.T) {
-	r := New()
+	base := loopbackSnapshot(t)
+	r := testRuntime(t)
 	publish := func(name string) {
-		cfg := testSnapshot()
+		cfg := base.Clone()
 		cfg.Settings.InstanceName = name
 		cfg.Pools[0].Name = name
 		p, err := r.Prepare(t.Context(), cfg)
