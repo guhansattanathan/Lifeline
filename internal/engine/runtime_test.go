@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -146,4 +147,65 @@ func testSnapshot() *config.Snapshot {
 	l.Protocol = pool.Protocol
 	l.DefaultPoolID = pool.ID
 	return &config.Snapshot{Settings: domain.NewGlobalSettings(), Pools: []domain.BackendPool{pool}, Listeners: []domain.Listener{l}}
+}
+
+func TestFailedCompilationKeepsGeneration(t *testing.T) {
+	r := New()
+	stage(t, r, "previous").Activate()
+	for _, cfg := range []string{"reference", "address", "algorithm"} {
+		input := testSnapshot()
+		switch cfg {
+		case "reference":
+			input.Listeners[0].DefaultPoolID = "missing"
+		case "address":
+			input.Pools[0].Servers[0].Address = "host:80"
+		case "algorithm":
+			input.Pools[0].Algorithm = "missing"
+		}
+		if p, err := r.Prepare(t.Context(), input); err == nil || p != nil {
+			t.Fatal(cfg, p, err)
+		}
+	}
+	report, err := r.Report(t.Context())
+	if err != nil || report.Status.InstanceName != "previous" {
+		t.Fatal(report, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := r.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testRuntime(t *testing.T) *Runtime {
+	t.Helper()
+	r := New()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := r.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	return r
+}
+
+func listenTest(t *testing.T, address string) net.Listener {
+	t.Helper()
+	ln, err := net.Listen("tcp4", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	return ln
+}
+
+func loopbackSnapshot(t *testing.T) *config.Snapshot {
+	t.Helper()
+	ln := listenTest(t, "127.0.0.1:0")
+	defer ln.Close()
+	cfg := testSnapshot()
+	cfg.Listeners[0].BindAddress = "127.0.0.1"
+	cfg.Listeners[0].Port = uint16(ln.Addr().(*net.TCPAddr).Port)
+	return cfg
 }

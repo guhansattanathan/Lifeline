@@ -19,12 +19,8 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 	}
 	defer r.release()
 
-	r.mu.Lock()
-	traffic := monitor.Traffic{TotalConnections: r.listeners.total}
-	for _, count := range r.listeners.connections {
-		traffic.ActiveConnections += count
-	}
-	r.mu.Unlock()
+	active, total := r.listeners.Connections()
+	traffic := monitor.Traffic{ActiveConnections: active, TotalConnections: total}
 	status := monitor.Status{
 		Source: "engine", State: "configured", InstanceName: cfg.Settings.InstanceName,
 		StartedAt: r.started.UTC(), UptimeSeconds: uint64(time.Since(r.started) / time.Second),

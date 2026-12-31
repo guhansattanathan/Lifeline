@@ -1,7 +1,6 @@
-package engine
+package compiler
 
 import (
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
@@ -10,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
@@ -51,7 +51,7 @@ func TestCompiledLinks(t *testing.T) {
 	}
 	cfg.RoutingPolicies = []domain.RoutingPolicy{policy}
 	cfg.Listeners[0].RoutingPolicyID = &policy.ID
-	out, err := New().compile(t.Context(), cfg)
+	out, err := New(nil).Compile(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,34 +69,6 @@ func TestCompiledLinks(t *testing.T) {
 	policy.Rules[1].Headers["X-User"] = "changed"
 	if len(l.Routes) != 2 || l.Routes[0].ID != "first" || l.Routes[1].ID != "last" || l.Routes[0].Target != &out.Pools[1] || l.Routes[0].Host != "example.org" || l.Routes[0].Headers["x-user"] != "CaseSensitive" {
 		t.Fatal(l.Routes)
-	}
-}
-
-func TestFailedCompilationKeepsGeneration(t *testing.T) {
-	r := New()
-	stage(t, r, "previous").Activate()
-	for _, cfg := range []string{"reference", "address", "algorithm"} {
-		input := testSnapshot()
-		switch cfg {
-		case "reference":
-			input.Listeners[0].DefaultPoolID = "missing"
-		case "address":
-			input.Pools[0].Servers[0].Address = "host:80"
-		case "algorithm":
-			input.Pools[0].Algorithm = "missing"
-		}
-		if p, err := r.Prepare(t.Context(), input); err == nil || p != nil {
-			t.Fatal(cfg, p, err)
-		}
-	}
-	report, err := r.Report(t.Context())
-	if err != nil || report.Status.InstanceName != "previous" {
-		t.Fatal(report, err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	if err := r.Shutdown(ctx); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -131,11 +103,11 @@ func TestCompileTLS(t *testing.T) {
 	cfg.TLSPolicies = []domain.TLSPolicy{policy}
 	cfg.Listeners[0].TLSMode, cfg.Listeners[0].TLSPolicyID = domain.TLSTermination, &policy.ID
 	cfg.Pools[0].TLSEnabled, cfg.Pools[0].TLSPolicyID = true, &policy.ID
-	if _, err := New().compile(t.Context(), cfg); err == nil {
+	if _, err := New(nil).Compile(t.Context(), cfg); err == nil {
 		t.Fatal("accepted a missing keystore")
 	}
-	r := NewWithKeys(keys)
-	out, err := r.compile(t.Context(), cfg)
+	r := New(keys)
+	out, err := r.Compile(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +116,21 @@ func TestCompileTLS(t *testing.T) {
 		t.Fatal("incorrect TLS roles")
 	}
 	cert.SealedKey[0] ^= 1
-	if _, err := r.compile(t.Context(), cfg); err == nil {
+	if _, err := r.Compile(t.Context(), cfg); err == nil {
 		t.Fatal("accepted damaged key")
 	}
+}
+
+func testSnapshot() *config.Snapshot {
+	pool := domain.NewBackendPool()
+	pool.ID = "pool"
+	pool.Protocol = domain.ProtocolHTTP
+	pool.Servers = []domain.BackendServer{{ID: "one", PoolID: pool.ID, Name: "original", Address: "::1", Port: 8080, Weight: 1, IsEnabled: true}, {ID: "two", PoolID: pool.ID}}
+	l := domain.NewListener()
+	l.ID = "listener"
+	l.Port = 80
+	l.BindAddress = domain.BindDualStack
+	l.Protocol = pool.Protocol
+	l.DefaultPoolID = pool.ID
+	return &config.Snapshot{Settings: domain.NewGlobalSettings(), Pools: []domain.BackendPool{pool}, Listeners: []domain.Listener{l}}
 }
