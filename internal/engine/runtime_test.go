@@ -12,7 +12,8 @@ import (
 
 func stage(t *testing.T, r *Runtime, name string) config.PreparedConfig {
 	t.Helper()
-	cfg := &config.Snapshot{Settings: domain.GlobalSettings{InstanceName: name}}
+	cfg := &config.Snapshot{Settings: domain.NewGlobalSettings()}
+	cfg.Settings.InstanceName = name
 	p, err := r.Prepare(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -24,10 +25,7 @@ func TestPublication(t *testing.T) {
 	r := New()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	cfg := &config.Snapshot{
-		Listeners: []domain.Listener{{IsEnabled: true}},
-		Pools:     []domain.BackendPool{{IsEnabled: true, Servers: []domain.BackendServer{{Name: "original", IsEnabled: true}, {}}}},
-	}
+	cfg := testSnapshot()
 	p, err := r.Prepare(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +75,7 @@ func TestReloadAndShutdown(t *testing.T) {
 	if err := r.Shutdown(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := r.Prepare(t.Context(), first); !errors.Is(err, ErrClosed) {
+	if _, err := r.Prepare(t.Context(), &config.Snapshot{Settings: first.Settings}); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 	if _, err := r.Report(t.Context()); !errors.Is(err, ErrClosed) {
@@ -107,7 +105,9 @@ func TestReloadAndShutdown(t *testing.T) {
 func TestConcurrentReload(t *testing.T) {
 	r := New()
 	publish := func(name string) {
-		cfg := &config.Snapshot{Settings: domain.GlobalSettings{InstanceName: name}, Pools: []domain.BackendPool{{Name: name}}}
+		cfg := testSnapshot()
+		cfg.Settings.InstanceName = name
+		cfg.Pools[0].Name = name
 		p, err := r.Prepare(t.Context(), cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -131,4 +131,18 @@ func TestConcurrentReload(t *testing.T) {
 		publish("a")
 	}
 	<-done
+}
+
+func testSnapshot() *config.Snapshot {
+	pool := domain.NewBackendPool()
+	pool.ID = "pool"
+	pool.Protocol = domain.ProtocolHTTP
+	pool.Servers = []domain.BackendServer{{ID: "one", PoolID: pool.ID, Name: "original", Address: "::1", Port: 8080, Weight: 1, IsEnabled: true}, {ID: "two", PoolID: pool.ID}}
+	l := domain.NewListener()
+	l.ID = "listener"
+	l.Port = 80
+	l.BindAddress = domain.BindDualStack
+	l.Protocol = pool.Protocol
+	l.DefaultPoolID = pool.ID
+	return &config.Snapshot{Settings: domain.NewGlobalSettings(), Pools: []domain.BackendPool{pool}, Listeners: []domain.Listener{l}}
 }

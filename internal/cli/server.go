@@ -36,19 +36,7 @@ func Start(ctx context.Context) (err error) {
 		return err
 	}
 	defer db.Close()
-	runtime := engine.New()
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if shutdownErr := runtime.Shutdown(shutdown); shutdownErr != nil {
-			err = errors.Join(err, shutdownErr)
-		}
-	}()
-	manager := config.NewManagerWithRuntime(db, runtime)
-	if err := manager.Load(ctx); err != nil {
-		return err
-	}
-	snapshot, err := manager.Snapshot()
+	snapshot, err := db.Load(ctx)
 	if err != nil {
 		return err
 	}
@@ -70,6 +58,18 @@ func Start(ctx context.Context) (err error) {
 				return err
 			}
 		}
+	}
+	runtime := engine.NewWithKeys(keys)
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if shutdownErr := runtime.Shutdown(shutdown); shutdownErr != nil {
+			err = errors.Join(err, shutdownErr)
+		}
+	}()
+	manager := config.NewManagerWithRuntime(db, runtime)
+	if err := manager.Load(ctx); err != nil {
+		return err
 	}
 	srv := api.NewManagementServerWithKeys(key, manager, keys)
 	return Run(ctx, srv, func() error { return SaveKey(path, key) })

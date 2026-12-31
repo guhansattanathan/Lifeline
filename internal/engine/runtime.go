@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
 )
 
@@ -24,19 +25,25 @@ var (
 type Runtime struct {
 	started  time.Time
 	mu       sync.Mutex
-	active   *config.Snapshot
+	keys     *keystore.Keys
+	active   *compiledConfig
 	closing  bool
 	inFlight int // preparations (through Activate/Discard) and active readers
 	drained  chan struct{}
 }
 
 func New() *Runtime {
-	return &Runtime{started: time.Now(), drained: make(chan struct{})}
+	return NewWithKeys(nil)
+}
+
+// NewWithKeys enables compilation of TLS termination identities.
+func NewWithKeys(keys *keystore.Keys) *Runtime {
+	return &Runtime{keys: keys, started: time.Now(), drained: make(chan struct{})}
 }
 
 type prepared struct {
 	runtime *Runtime
-	next    *config.Snapshot
+	next    *compiledConfig
 }
 
 // Prepare stages a validated snapshot independently of the caller's storage.
@@ -55,8 +62,8 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 	r.inFlight++
 	r.mu.Unlock()
 
-	next := cfg.Clone()
-	if err := ctx.Err(); err != nil {
+	next, err := r.compile(ctx, cfg)
+	if err != nil {
 		r.release()
 		return nil, err
 	}
@@ -81,7 +88,7 @@ func (p *prepared) finish(publish bool) {
 }
 
 // acquire pins one generation. Each successful acquisition requires a release.
-func (r *Runtime) acquire() (*config.Snapshot, error) {
+func (r *Runtime) acquire() (*compiledConfig, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closing {

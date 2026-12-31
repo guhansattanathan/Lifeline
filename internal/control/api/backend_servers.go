@@ -2,8 +2,6 @@ package api
 
 import (
 	"net/http"
-	"net/netip"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -42,24 +40,6 @@ func serverList(p *domain.BackendPool) []fields {
 	return list
 }
 
-var hostLabel = regexp.MustCompile("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
-
-func validAddress(address string) bool {
-	if ip, err := netip.ParseAddr(address); err == nil {
-		return ip.Zone() == ""
-	}
-	host := strings.TrimSuffix(address, ".")
-	if len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
-		return false
-	}
-	for _, label := range strings.Split(host, ".") {
-		if !hostLabel.MatchString(label) {
-			return false
-		}
-	}
-	return true
-}
-
 func editServer(b *domain.BackendServer, input patch) error {
 	if err := serverFields(b).apply(input); err != nil {
 		return err
@@ -67,7 +47,7 @@ func editServer(b *domain.BackendServer, input patch) error {
 	if strings.TrimSpace(b.Name) == "" {
 		return invalidField("server name is required")
 	}
-	if !validAddress(b.Address) {
+	if !domain.ValidHost(b.Address) {
 		return invalidField("expected an IP address or hostname without a port")
 	}
 	if b.Port == 0 || b.Weight == 0 {

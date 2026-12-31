@@ -53,7 +53,7 @@ func editTLS(p *domain.TLSPolicy, input patch) error {
 	if err := tlsFields(p).apply(input); err != nil {
 		return err
 	}
-	if p.ServerName != "" && !validAddress(p.ServerName) {
+	if p.ServerName != "" && !domain.ValidHost(p.ServerName) {
 		return invalidField("server_name requires a hostname or IP address")
 	}
 	if err := p.Validate(); err != nil {
