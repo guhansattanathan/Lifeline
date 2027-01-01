@@ -40,6 +40,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.mu.Lock()
 	if !r.closing {
 		r.closing = true
+		if r.active != nil {
+			r.active.connections.Retire()
+		}
 		if r.inFlight == 0 {
 			r.stopLocked()
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 )
 
@@ -48,7 +49,9 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 		r.release()
 		return nil, err
 	}
-	p := &prepared{runtime: r, next: &generation{Configuration: next, backends: pools}, sockets: sockets}
+	p := &prepared{runtime: r, sockets: sockets, next: &generation{
+		Configuration: next, backends: pools, connections: connection.New(next, pools),
+	}}
 	if err := ctx.Err(); err != nil {
 		p.Discard()
 		return nil, err
@@ -62,11 +65,13 @@ func (p *prepared) Discard()  { p.finish(false) }
 func (p *prepared) finish(publish bool) {
 	r := p.runtime
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if p.next == nil {
+		r.mu.Unlock()
 		return
 	}
+	retired := p.next
 	if publish && !r.closing {
+		retired = r.active
 		p.next.backends.Activate()
 		r.active = p.next
 		p.sockets.Activate()
@@ -75,5 +80,9 @@ func (p *prepared) finish(publish bool) {
 	}
 	p.sockets = nil
 	p.next = nil
-	r.doneLocked()
+	r.mu.Unlock()
+	if retired != nil {
+		retired.connections.Retire()
+	}
+	r.release()
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/engine/backend"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/compiler"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
@@ -27,7 +28,8 @@ var (
 
 type generation struct {
 	*plan.Configuration
-	backends *backend.Generation
+	backends    *backend.Generation
+	connections *connection.Manager
 }
 
 // Runtime publishes immutable snapshots. A reader keeps its generation alive
