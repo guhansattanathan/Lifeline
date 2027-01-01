@@ -7,6 +7,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/proxy"
 )
 
 type prepared struct {
@@ -52,6 +53,8 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 	p := &prepared{runtime: r, sockets: sockets, next: &generation{
 		Configuration: next, backends: pools, connections: connection.New(next, pools),
 	}}
+	tcp := &proxy.TCP{Connections: p.next.connections, Counters: &r.traffic}
+	sockets.Handle(tcp.Serve)
 	if err := ctx.Err(); err != nil {
 		p.Discard()
 		return nil, err

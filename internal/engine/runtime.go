@@ -16,6 +16,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/proxy"
 )
 
 var (
@@ -41,6 +42,7 @@ type Runtime struct {
 	compiler  *compiler.Compiler
 	active    *generation
 	backends  *backend.Manager
+	traffic   proxy.Counters
 	closing   bool
 	inFlight  int // preparations and readers
 	drained   chan struct{}

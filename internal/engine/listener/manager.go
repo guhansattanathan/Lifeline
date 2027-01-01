@@ -44,7 +44,12 @@ func New(serve func(net.Conn, *plan.Listener)) *Manager {
 type Prepared struct {
 	manager *Manager
 	sockets listenerSet
+	handler func(net.Conn, *plan.Listener)
 }
+
+// Handle installs a generation-specific handler when these bindings activate.
+// Configure it before handing the prepared set to the publisher.
+func (p *Prepared) Handle(handler func(net.Conn, *plan.Listener)) { p.handler = handler }
 
 func (p *Prepared) Activate() { p.finish(true) }
 func (p *Prepared) Discard()  { p.finish(false) }
@@ -56,6 +61,9 @@ func (p *Prepared) finish(publish bool) {
 		return
 	}
 	if publish && !m.closing {
+		if p.handler != nil {
+			m.serve = p.handler
+		}
 		m.activateLocked(p.sockets)
 	} else {
 		m.dropLocked(p.sockets)
@@ -117,6 +125,7 @@ func (r *Manager) Stop() <-chan struct{} {
 	defer r.mu.Unlock()
 	if !r.closing {
 		r.closing = true
+		r.serve = nil
 		r.activateLocked(nil)
 		for _, s := range r.sockets {
 			r.closeSocketLocked(s)
