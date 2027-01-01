@@ -5,10 +5,9 @@ import (
 	"time"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
-	"github.com/guhansattanathan/LifelineLB/internal/domain"
 )
 
-// Report includes live client counters and the readiness of TCP listeners.
+// Report includes client counters and the readiness of TCP and HTTP listeners.
 func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 	if err := ctx.Err(); err != nil {
 		return monitor.Report{}, err
@@ -21,6 +20,7 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 
 	active, total := r.listeners.Connections()
 	traffic := monitor.Traffic{ActiveConnections: active, TotalConnections: total,
+		TotalRequests: r.traffic.Requests.Load(),
 		BytesReceived: r.traffic.Received.Load(), BytesSent: r.traffic.Sent.Load(), TotalErrors: r.traffic.Errors.Load()}
 	status := monitor.Status{
 		Source: "engine", State: "configured", InstanceName: cfg.Settings.InstanceName,
@@ -45,7 +45,14 @@ func (r *Runtime) Report(ctx context.Context) (monitor.Report, error) {
 	for _, l := range cfg.Listeners {
 		if l.IsEnabled {
 			status.EnabledListeners++
-			if l.Protocol == domain.ProtocolTCP && ready[l.DefaultPoolID] {
+			available := ready[l.DefaultPoolID]
+			for _, rule := range l.Routes {
+				if ready[rule.Target.ID] {
+					available = true
+					break
+				}
+			}
+			if available {
 				status.ServingTraffic = true
 				status.State = "running"
 			}

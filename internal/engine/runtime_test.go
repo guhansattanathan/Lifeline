@@ -48,7 +48,7 @@ func TestPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := report.Status
-		if s.ServingTraffic || s.EnabledListeners != 1 || s.BackendServers != 2 || s.Source != "engine" {
+		if !s.ServingTraffic || s.State != "running" || s.EnabledListeners != 1 || s.BackendServers != 2 || s.Source != "engine" {
 			t.Fatal(s)
 		}
 		pool := report.Pools[0]

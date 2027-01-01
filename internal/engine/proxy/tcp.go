@@ -14,10 +14,10 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
-// Counters span configuration generations. Counts exclude TLS overhead
-// when the proxy terminates TLS, and include it for opaque passthrough.
+// Counters span configuration generations. HTTP counts client wire bytes,
+// while TCP counts relayed bytes, including any opaque TLS passthrough.
 type Counters struct {
-	Received, Sent, Errors atomic.Uint64
+	Received, Sent, Errors, Requests atomic.Uint64
 }
 
 // TCP uses exactly one backend reservation for the lifetime of a stream.

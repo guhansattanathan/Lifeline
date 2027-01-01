@@ -31,6 +31,7 @@ type generation struct {
 	*plan.Configuration
 	backends    *backend.Generation
 	connections *connection.Manager
+	http        *proxy.HTTP
 }
 
 // Runtime publishes immutable snapshots. A reader keeps its generation alive

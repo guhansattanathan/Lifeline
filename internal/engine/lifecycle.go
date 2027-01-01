@@ -41,6 +41,7 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 	if !r.closing {
 		r.closing = true
 		if r.active != nil {
+			r.active.http.Retire()
 			r.active.connections.Retire()
 		}
 		if r.inFlight == 0 {

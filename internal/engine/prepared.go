@@ -3,10 +3,13 @@ package engine
 import (
 	"context"
 	"errors"
+	"net"
 
 	"github.com/guhansattanathan/LifelineLB/internal/control/config"
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/proxy"
 )
 
@@ -54,7 +57,15 @@ func (r *Runtime) Prepare(ctx context.Context, cfg *config.Snapshot) (config.Pre
 		Configuration: next, backends: pools, connections: connection.New(next, pools),
 	}}
 	tcp := &proxy.TCP{Connections: p.next.connections, Counters: &r.traffic}
-	sockets.Handle(tcp.Serve)
+	web := proxy.NewHTTP(next, p.next.connections, &r.traffic)
+	p.next.http = web
+	sockets.Handle(func(c net.Conn, l *plan.Listener) {
+		if l.Protocol == domain.ProtocolHTTP {
+			web.Serve(c, l)
+			return
+		}
+		tcp.Serve(c, l)
+	})
 	if err := ctx.Err(); err != nil {
 		p.Discard()
 		return nil, err
@@ -85,6 +96,7 @@ func (p *prepared) finish(publish bool) {
 	p.next = nil
 	r.mu.Unlock()
 	if retired != nil {
+		retired.http.Retire()
 		retired.connections.Retire()
 	}
 	r.release()

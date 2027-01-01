@@ -137,7 +137,8 @@ func TestTCPIdleAndFailure(t *testing.T) {
 	}
 }
 
-func TestTCPTLS(t *testing.T) {
+func testIdentity(t *testing.T) (*keystore.Keys, domain.Certificate, tls.Certificate, *x509.CertPool) {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +167,11 @@ func TestTCPTLS(t *testing.T) {
 	}
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM([]byte(cert.CertificatePEM))
+	return keys, cert, identity, roots
+}
+
+func TestTCPTLS(t *testing.T) {
+	keys, cert, identity, roots := testIdentity(t)
 	for _, mode := range []domain.TLSMode{domain.TLSTermination, domain.TLSPassthrough} {
 		t.Run(string(mode), func(t *testing.T) {
 			r := engine.NewWithKeys(keys)
