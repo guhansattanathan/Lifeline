@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
@@ -25,6 +26,8 @@ type member struct {
 }
 
 type Pool struct {
+	selector   *balancer.Selector
+	scratch    []Candidate
 	generation *Generation
 	spec       *plan.Pool
 	members    []*member
@@ -45,6 +48,9 @@ func (p *Pool) inherit(old *Pool) {
 	compatible := p.spec.Protocol == old.spec.Protocol && p.spec.TLSEnabled == old.spec.TLSEnabled &&
 		sameTLS(p.spec.TLS, old.spec.TLS) && sameTLS(p.spec.ProbeTLS, old.spec.ProbeTLS) &&
 		reflect.DeepEqual(p.spec.Check, old.spec.Check)
+	if compatible && p.spec.IsEnabled && old.spec.IsEnabled {
+		p.selector.Inherit(old.selector, p.spec, old.spec)
+	}
 	for _, v := range p.members {
 		prev := old.byID[v.key.id]
 		if prev == nil || prev.key != v.key || !p.spec.IsEnabled || !v.spec.IsEnabled || !old.spec.IsEnabled || !prev.spec.IsEnabled {

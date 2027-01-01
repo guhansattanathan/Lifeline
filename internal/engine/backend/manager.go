@@ -1,11 +1,12 @@
 // Package backend tracks pool membership, health and connection reservations.
-// It leaves the choice among eligible servers to the balancing algorithm.
+// It delegates selection among eligible servers to the configured balancer.
 package backend
 
 import (
 	"context"
 	"sync"
 
+	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
@@ -44,6 +45,7 @@ func (m *Manager) Prepare(ctx context.Context, cfg *plan.Configuration) (*Genera
 		}
 		spec := &cfg.Pools[i]
 		p := &Pool{generation: g, spec: spec, byID: make(map[string]*member, len(spec.Servers))}
+		p.selector = balancer.New(spec.Algorithm)
 		for j := range spec.Servers {
 			if err := ctx.Err(); err != nil {
 				return nil, err

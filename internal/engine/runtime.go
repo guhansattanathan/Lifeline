@@ -3,6 +3,7 @@ package engine
 
 import (
 	"errors"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/control/keystore"
 	"github.com/guhansattanathan/LifelineLB/internal/control/monitor"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/backend"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/compiler"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
@@ -55,4 +57,22 @@ func NewWithKeys(keys *keystore.Keys) *Runtime {
 		started:   time.Now(),
 		drained:   make(chan struct{}),
 	}
+}
+
+// SelectBackend reserves capacity in the active configuration. Only IP hash
+// requires a client address. Callers must release every successful selection.
+func (r *Runtime) SelectBackend(poolID string, ip netip.Addr) (*backend.Lease, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closing {
+		return nil, ErrClosed
+	}
+	if r.active == nil {
+		return nil, ErrNotActive
+	}
+	pool := r.active.backends.Pool(poolID)
+	if pool == nil {
+		return nil, balancer.ErrNoBackend
+	}
+	return pool.Select(ip)
 }

@@ -1,16 +1,16 @@
 package backend
 
 import (
+	"net/netip"
 	"sync"
+	"time"
 
+	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
 // Candidate exposes a read-only plan and a point-in-time connection count.
-type Candidate struct {
-	Server *plan.Server
-	Active uint64
-}
+type Candidate = balancer.Candidate
 
 func room(active uint64, limit uint32) bool { return limit == 0 || active < uint64(limit) }
 
@@ -46,7 +46,11 @@ func (p *Pool) Candidates() []Candidate {
 	if m.current != p.generation || !p.hasRoom() {
 		return nil
 	}
-	var out []Candidate
+	return p.candidates(nil)
+}
+
+func (p *Pool) candidates(out []Candidate) []Candidate {
+	m := p.generation.manager
 	for _, group := range [][]*plan.Server{p.spec.Primary, p.spec.Backup} {
 		for _, s := range group {
 			v := p.byID[s.ID]
@@ -61,6 +65,23 @@ func (p *Pool) Candidates() []Candidate {
 	return out
 }
 
+// Select chooses and reserves one eligible member in one critical section.
+// The caller must release the lease even if dialing fails.
+func (p *Pool) Select(ip netip.Addr) (*Lease, error) {
+	m := p.generation.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.current != p.generation || !p.hasRoom() {
+		return nil, balancer.ErrNoBackend
+	}
+	p.scratch = p.candidates(p.scratch[:0])
+	server, err := p.selector.Select(p.scratch, ip)
+	if err != nil {
+		return nil, err
+	}
+	return p.reserveLocked(p.byID[server.ID]), nil
+}
+
 // Reserve rechecks both capacity limits and backup priority atomically.
 // A failed reservation means the caller should refresh its candidates.
 func (p *Pool) Reserve(id string) (*Lease, bool) {
@@ -71,26 +92,47 @@ func (p *Pool) Reserve(id string) (*Lease, bool) {
 	if m.current != p.generation || v == nil || !p.hasRoom() || !p.available(v) || (v.spec.IsBackup && p.hasPrimary()) {
 		return nil, false
 	}
+	return p.reserveLocked(v), true
+}
+
+func (p *Pool) reserveLocked(v *member) *Lease {
+	m := p.generation.manager
 	m.pools[p.spec.ID]++
 	m.servers[v.key]++
-	return &Lease{manager: m, key: v.key, server: v.spec}, true
+	return &Lease{manager: m, key: v.key, server: v.spec, pool: p}
 }
 
 // Lease holds one pool slot and one member slot, even across reloads.
 type Lease struct {
-	once    sync.Once
-	manager *Manager
-	key     memberKey
-	server  *plan.Server
+	pool     *Pool
+	observed bool
+	once     sync.Once
+	manager  *Manager
+	key      memberKey
+	server   *plan.Server
 }
 
 func (l *Lease) Server() *plan.Server { return l.server }
+
+// ObserveResponse accepts one successful timing before release. Late samples
+// from a retired configuration cannot affect its replacement.
+func (l *Lease) ObserveResponse(elapsed time.Duration) {
+	m := l.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if elapsed <= 0 || l.observed || l.pool == nil || m.current != l.pool.generation {
+		return
+	}
+	l.observed = true
+	l.pool.selector.Observe(l.server, elapsed)
+}
 
 func (l *Lease) Release() {
 	l.once.Do(func() {
 		m := l.manager
 		m.mu.Lock()
 		defer m.mu.Unlock()
+		l.pool = nil
 		m.servers[l.key]--
 		if m.servers[l.key] == 0 {
 			delete(m.servers, l.key)
