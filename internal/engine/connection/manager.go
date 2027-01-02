@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/guhansattanathan/LifelineLB/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/affinity"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/backend"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
@@ -48,6 +49,14 @@ type Reservation struct {
 }
 
 func (m *Manager) Reserve(poolID string, protocol domain.Protocol, ip netip.Addr) (*Reservation, error) {
+	return m.reserve(poolID, protocol, ip, nil)
+}
+
+func (m *Manager) ReserveHTTP(poolID string, ip netip.Addr, req *http.Request) (*Reservation, error) {
+	return m.reserve(poolID, domain.ProtocolHTTP, ip, req)
+}
+
+func (m *Manager) reserve(poolID string, protocol domain.Protocol, ip netip.Addr, req *http.Request) (*Reservation, error) {
 	u := m.pools[poolID]
 	if u == nil || u.retired.Load() {
 		return nil, balancer.ErrNoBackend
@@ -55,7 +64,12 @@ func (m *Manager) Reserve(poolID string, protocol domain.Protocol, ip netip.Addr
 	if u.spec.Protocol != protocol {
 		return nil, ErrProtocol
 	}
-	l, err := u.pool.Select(ip)
+	var token *string
+	if policy := u.spec.Affinity; req != nil && policy != nil && policy.Type == domain.AffinityCookie {
+		value := affinity.Token(req, policy.CookieName)
+		token = &value
+	}
+	l, err := u.pool.SelectSession(ip, token)
 	if err != nil {
 		return nil, err
 	}

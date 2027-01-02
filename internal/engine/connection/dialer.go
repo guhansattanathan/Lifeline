@@ -36,6 +36,9 @@ func (r *Reservation) Dial(ctx context.Context) (net.Conn, error) {
 		r.lease.ObserveTraffic(err == nil)
 	}
 	if err != nil {
+		if ctx.Err() == nil {
+			r.lease.ForgetSession()
+		}
 		r.release()
 		return nil, err
 	}

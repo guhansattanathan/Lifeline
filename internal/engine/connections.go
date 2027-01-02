@@ -12,7 +12,7 @@ import (
 
 // Pin the pool and transport from the same generation. Network I/O begins
 // only after the publication lock is released.
-func (r *Runtime) reserveConnection(ctx context.Context, poolID string, protocol domain.Protocol, ip netip.Addr) (*connection.Reservation, error) {
+func (r *Runtime) reserveConnection(ctx context.Context, poolID string, ip netip.Addr, req *http.Request) (*connection.Reservation, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -24,13 +24,16 @@ func (r *Runtime) reserveConnection(ctx context.Context, poolID string, protocol
 	if r.active == nil {
 		return nil, ErrNotActive
 	}
-	return r.active.connections.Reserve(poolID, protocol, ip)
+	if req != nil {
+		return r.active.connections.ReserveHTTP(poolID, ip, req)
+	}
+	return r.active.connections.Reserve(poolID, domain.ProtocolTCP, ip)
 }
 
 // DialBackend selects a TCP backend. Close the stream when finished.
 // Canceling ctx also closes the stream and releases its capacity.
 func (r *Runtime) DialBackend(ctx context.Context, poolID string, ip netip.Addr) (net.Conn, error) {
-	reservation, err := r.reserveConnection(ctx, poolID, domain.ProtocolTCP, ip)
+	reservation, err := r.reserveConnection(ctx, poolID, ip, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +46,7 @@ func (r *Runtime) RoundTripBackend(poolID string, ip netip.Addr, req *http.Reque
 	if req == nil {
 		return nil, connection.ErrRequest
 	}
-	reservation, err := r.reserveConnection(req.Context(), poolID, domain.ProtocolHTTP, ip)
+	reservation, err := r.reserveConnection(req.Context(), poolID, ip, req)
 	if err != nil {
 		if req.Body != nil {
 			req.Body.Close()

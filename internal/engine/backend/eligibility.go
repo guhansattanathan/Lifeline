@@ -5,6 +5,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/affinity"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
@@ -72,18 +74,48 @@ func (p *Pool) candidates(out []Candidate) []Candidate {
 // Select chooses and reserves one eligible member in one critical section.
 // The caller must release the lease even if dialing fails.
 func (p *Pool) Select(ip netip.Addr) (*Lease, error) {
+	return p.SelectSession(ip, nil)
+}
+
+// SelectSession accepts a cookie value only for an HTTP request. A non-nil
+// empty value requests a new cookie. Hits do not advance the balancer.
+func (p *Pool) SelectSession(ip netip.Addr, cookie *string) (*Lease, error) {
 	m := p.generation.manager
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.current != p.generation || !p.hasRoom() {
 		return nil, balancer.ErrNoBackend
 	}
+	key, sticky := p.sessions.Key(ip, cookie)
+	var now time.Time
+	if sticky {
+		now = time.Now()
+		if b := p.sessions.Lookup(key, now); b != nil {
+			v := p.byID[b.ServerID]
+			if v != nil && v.spec.Endpoint == b.Endpoint && p.canReserve(v) {
+				l := p.reserveLocked(v)
+				l.binding = b
+				return l, nil
+			}
+		}
+	}
 	p.scratch = p.candidates(p.scratch[:0])
 	server, err := p.selector.Select(p.scratch, ip)
 	if err != nil {
 		return nil, err
 	}
-	return p.reserveLocked(p.byID[server.ID]), nil
+	l := p.reserveLocked(p.byID[server.ID])
+	if sticky {
+		l.binding = p.sessions.Bind(key, server.ID, server.Endpoint, now)
+		if cookie != nil && p.spec.Affinity.Type == domain.AffinityCookie {
+			l.newCookie = l.binding.Key
+		}
+	}
+	return l, nil
+}
+
+func (p *Pool) canReserve(v *member) bool {
+	return p.available(v) && (!v.spec.IsBackup || !p.hasPrimary())
 }
 
 // Reserve rechecks both capacity limits and backup priority atomically.
@@ -93,7 +125,7 @@ func (p *Pool) Reserve(id string) (*Lease, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	v := p.byID[id]
-	if m.current != p.generation || v == nil || !p.hasRoom() || !p.available(v) || (v.spec.IsBackup && p.hasPrimary()) {
+	if m.current != p.generation || v == nil || !p.hasRoom() || !p.canReserve(v) {
 		return nil, false
 	}
 	return p.reserveLocked(v), true
@@ -108,16 +140,33 @@ func (p *Pool) reserveLocked(v *member) *Lease {
 
 // Lease holds one pool slot and one member slot, even across reloads.
 type Lease struct {
-	pool     *Pool
-	observed bool
-	reported bool
-	once     sync.Once
-	manager  *Manager
-	key      memberKey
-	server   *plan.Server
+	binding   *affinity.Binding
+	newCookie string
+	pool      *Pool
+	observed  bool
+	reported  bool
+	once      sync.Once
+	manager   *Manager
+	key       memberKey
+	server    *plan.Server
 }
 
 func (l *Lease) Server() *plan.Server { return l.server }
+
+func (l *Lease) NewCookie() string { return l.newCookie }
+
+// ForgetSession allows a fresh selection after a failed backend connection.
+func (l *Lease) ForgetSession() {
+	if l.binding == nil {
+		return
+	}
+	m := l.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if l.pool != nil && m.current == l.pool.generation {
+		l.pool.sessions.Forget(l.binding)
+	}
+}
 
 // ObserveTraffic records one outcome for an admitted operation. Client
 // cancellation and local admission failures are not backend failures.

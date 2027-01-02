@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/guhansattanathan/LifelineLB/internal/engine/affinity"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/health"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
@@ -27,6 +28,7 @@ type member struct {
 }
 
 type Pool struct {
+	sessions   *affinity.Table
 	selector   *balancer.Selector
 	scratch    []Candidate
 	generation *Generation
@@ -51,6 +53,9 @@ func (p *Pool) inherit(old *Pool) {
 		reflect.DeepEqual(p.spec.Check, old.spec.Check)
 	if compatible && p.spec.IsEnabled && old.spec.IsEnabled {
 		p.selector.Inherit(old.selector, p.spec, old.spec)
+		if p.sessions.Compatible(old.sessions) {
+			p.sessions = old.sessions
+		}
 	}
 	for _, v := range p.members {
 		prev := old.byID[v.key.id]

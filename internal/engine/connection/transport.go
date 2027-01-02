@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/guhansattanathan/LifelineLB/internal/domain"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/affinity"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
@@ -44,6 +46,11 @@ func (r *Reservation) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, ErrRequest
 	}
 	out := req.Clone(req.Context())
+	policy := u.spec.Affinity
+	cookie := policy != nil && policy.Type == domain.AffinityCookie
+	if cookie {
+		affinity.Strip(out.Header, policy.CookieName)
+	}
 	out.RequestURI = ""
 	if out.Host == "" {
 		out.Host = req.URL.Host
@@ -61,10 +68,16 @@ func (r *Reservation) RoundTrip(req *http.Request) (*http.Response, error) {
 		r.lease.ObserveTraffic(err == nil && resp.StatusCode < 500)
 	}
 	if err != nil {
+		if req.Context().Err() == nil {
+			r.lease.ForgetSession()
+		}
 		r.release()
 		return nil, err
 	}
 	r.lease.ObserveResponse(time.Since(start))
+	if cookie {
+		affinity.Apply(resp.Header, policy, r.lease.NewCookie())
+	}
 	if resp.Body == http.NoBody {
 		r.release()
 		return resp, nil

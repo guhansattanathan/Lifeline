@@ -8,7 +8,6 @@ import (
 	"net/http/httputil"
 	"net/netip"
 
-	"github.com/guhansattanathan/LifelineLB/internal/domain"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
@@ -39,7 +38,7 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pr.SetXForwarded()
 		},
 		Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
-			reservation, err := h.connections.Reserve(target.ID, domain.ProtocolHTTP, client.Addr().Unmap())
+			reservation, err := h.connections.ReserveHTTP(target.ID, client.Addr().Unmap(), req)
 			if err != nil {
 				if req.Body != nil {
 					req.Body.Close()
