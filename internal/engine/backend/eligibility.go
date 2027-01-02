@@ -15,13 +15,17 @@ type Candidate = balancer.Candidate
 func room(active uint64, limit uint32) bool { return limit == 0 || active < uint64(limit) }
 
 func (p *Pool) available(v *member) bool {
-	if !v.spec.IsEnabled || v.draining || v.health == Unhealthy {
+	if !v.spec.IsEnabled || v.draining {
 		return false
 	}
-	if v.health == Unknown && p.spec.Check != nil && p.spec.Check.ActiveEnabled {
+	active := p.generation.manager.servers[v.key]
+	if v.health.Status == Unhealthy && !v.health.RetryAllowed(active, time.Now()) {
 		return false
 	}
-	return room(p.generation.manager.servers[v.key], v.spec.MaxConnections)
+	if v.health.Status == Unknown && p.spec.Check != nil && p.spec.Check.ActiveEnabled {
+		return false
+	}
+	return room(active, v.spec.MaxConnections)
 }
 
 func (p *Pool) hasRoom() bool {
@@ -106,6 +110,7 @@ func (p *Pool) reserveLocked(v *member) *Lease {
 type Lease struct {
 	pool     *Pool
 	observed bool
+	reported bool
 	once     sync.Once
 	manager  *Manager
 	key      memberKey
@@ -113,6 +118,22 @@ type Lease struct {
 }
 
 func (l *Lease) Server() *plan.Server { return l.server }
+
+// ObserveTraffic records one outcome for an admitted operation. Client
+// cancellation and local admission failures are not backend failures.
+func (l *Lease) ObserveTraffic(success bool) {
+	m := l.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if l.reported || l.pool == nil || m.current != l.pool.generation {
+		return
+	}
+	l.reported = true
+	p := l.pool
+	if p.spec.Check != nil && p.spec.Check.PassiveEnabled {
+		p.byID[l.key.id].health.Traffic(p.spec.Check, success, time.Now())
+	}
+}
 
 // ObserveResponse accepts one successful timing before release. Late samples
 // from a retired configuration cannot affect its replacement.

@@ -57,6 +57,9 @@ func (r *Reservation) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	start := time.Now()
 	resp, err := u.http.RoundTrip(out)
+	if req.Context().Err() == nil && u.spec.Check != nil && u.spec.Check.PassiveEnabled {
+		r.lease.ObserveTraffic(err == nil && resp.StatusCode < 500)
+	}
 	if err != nil {
 		r.release()
 		return nil, err

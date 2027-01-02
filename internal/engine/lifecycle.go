@@ -50,8 +50,15 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 	}
 	sockets := r.listeners.Stop()
 	pools := r.backends.Stop()
+	var probes <-chan struct{}
+	if r.checks != nil {
+		probes = r.checks.Stop()
+	}
 	r.mu.Unlock()
-	for _, done := range []<-chan struct{}{r.drained, sockets, pools} {
+	for _, done := range []<-chan struct{}{r.drained, sockets, pools, probes} {
+		if done == nil {
+			continue
+		}
 		select {
 		case <-done:
 			continue

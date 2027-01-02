@@ -84,11 +84,16 @@ func (p *prepared) finish(publish bool) {
 		return
 	}
 	retired := p.next
+	var stopped <-chan struct{}
 	if publish && !r.closing {
 		retired = r.active
+		if r.checks != nil {
+			stopped = r.checks.Stop()
+		}
 		p.next.backends.Activate()
 		r.active = p.next
 		p.sockets.Activate()
+		r.checks = r.health.Start(r.active.Configuration, r.active.backends)
 	} else {
 		p.sockets.Discard()
 	}
@@ -98,6 +103,9 @@ func (p *prepared) finish(publish bool) {
 	if retired != nil {
 		retired.http.Retire()
 		retired.connections.Retire()
+	}
+	if stopped != nil {
+		<-stopped
 	}
 	r.release()
 }

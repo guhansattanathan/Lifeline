@@ -28,10 +28,10 @@ func (g *Generation) Report(ctx context.Context) ([]monitor.Pool, error) {
 				switch {
 				case v.draining:
 					server.Health = "draining"
-				case v.health == Healthy:
+				case v.health.Status == Healthy:
 					server.Health = "healthy"
 					pool.HealthyServers++
-				case v.health == Unhealthy:
+				case v.health.Status == Unhealthy:
 					server.Health = "unhealthy"
 				default:
 					server.Health = "unknown"

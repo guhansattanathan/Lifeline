@@ -14,6 +14,7 @@ import (
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/compiler"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/connection"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/health"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/listener"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/proxy"
@@ -44,6 +45,8 @@ type Runtime struct {
 	active    *generation
 	backends  *backend.Manager
 	traffic   proxy.Counters
+	health    *health.Scheduler
+	checks    *health.Run
 	closing   bool
 	inFlight  int // preparations and readers
 	drained   chan struct{}
@@ -58,6 +61,7 @@ func NewWithKeys(keys *keystore.Keys) *Runtime {
 	return &Runtime{
 		listeners: listener.New(nil),
 		backends:  backend.New(),
+		health:    health.NewScheduler(),
 		compiler:  compiler.New(keys),
 		started:   time.Now(),
 		drained:   make(chan struct{}),

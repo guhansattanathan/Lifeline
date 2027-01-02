@@ -32,6 +32,9 @@ func (r *Reservation) Dial(ctx context.Context) (net.Conn, error) {
 	}
 	start := time.Now()
 	c, err := dialer(p)(ctx, "tcp", r.lease.Server().Endpoint)
+	if ctx.Err() == nil && p.Check != nil && p.Check.PassiveEnabled {
+		r.lease.ObserveTraffic(err == nil)
+	}
 	if err != nil {
 		r.release()
 		return nil, err

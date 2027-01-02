@@ -6,22 +6,23 @@ import (
 	"slices"
 
 	"github.com/guhansattanathan/LifelineLB/internal/engine/balancer"
+	"github.com/guhansattanathan/LifelineLB/internal/engine/health"
 	"github.com/guhansattanathan/LifelineLB/internal/engine/plan"
 )
 
-type Health uint8
+type Health = health.Status
 
 const (
-	Unknown Health = iota
-	Healthy
-	Unhealthy
+	Unknown   = health.Unknown
+	Healthy   = health.Healthy
+	Unhealthy = health.Unhealthy
 )
 
 type memberKey struct{ pool, id, endpoint string }
 type member struct {
 	spec     *plan.Server
 	key      memberKey
-	health   Health
+	health   health.State
 	draining bool
 }
 
@@ -65,11 +66,18 @@ func (p *Pool) inherit(old *Pool) {
 
 // SetHealth receives a final health decision, after any probe thresholds.
 // A late result from a retired pool cannot overwrite a new observation.
-func (p *Pool) SetHealth(id string, health Health) bool {
-	if health > Unhealthy {
+func (p *Pool) SetHealth(id string, status Health) bool {
+	if status > Unhealthy {
 		return false
 	}
-	return p.update(id, func(v *member) { v.health = health })
+	return p.update(id, func(v *member) { v.health = health.State{Status: status} })
+}
+
+// RecordProbe applies thresholds only if this generation is still active.
+func (g *Generation) RecordProbe(poolID, serverID string, success bool) {
+	if p := g.Pool(poolID); p != nil {
+		p.update(serverID, func(v *member) { v.health.Probe(p.spec.Check, success) })
+	}
 }
 
 // SetDraining excludes the member from new reservations without closing leases.
